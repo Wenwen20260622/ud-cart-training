@@ -201,7 +201,8 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 {
 /* ================= 設定（可依實際情況修改） ================= */
-const CONFIG={cart:'RCC1',shiftStart:'13:00',shiftEnd:'14:30',beds:10};
+// API_URL：入口網站後台（Apps Script）的網址，結尾是 /exec。留空白時使用本機名單與瀏覽器暫存成績（展示用）。
+const CONFIG={cart:'RCC1',shiftStart:'13:00',shiftEnd:'14:30',beds:10,API_URL:'',GAME:'ud-cart'};
 // 學員名單範例：之後改由 Google 試算表成績總表的「名單」分頁帶入
 const ROSTER_SAMPLE=[{id:'P0001',name:'王小明',role:'新進藥師'},{id:'S0001',name:'林小華',role:'實習生'}];
 
@@ -218,6 +219,27 @@ const toMin=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};const fmtMin=
 const elapsed=()=>S.t0?Math.floor((Date.now()-S.t0)/1000):0;
 const vclock=()=>fmtMin(toMin(CONFIG.shiftStart)+Math.floor(elapsed()/60));
 const roster=()=>[...ROSTER_SAMPLE,...store.get('udcart.roster.v1',[])];
+/* ===== 入口網站後台（帳號與成績模組） ===== */
+const ONLINE=!!CONFIG.API_URL;
+// 與入口網站共用 sessionStorage 的 token：同一個分頁從入口網站點進來就不用再登入
+const tok={get(){try{return sessionStorage.getItem('token')}catch(e){return null}},set(v){try{v?sessionStorage.setItem('token',v):sessionStorage.removeItem('token')}catch(e){}}};
+async function api(action,data={}){
+  const r=await fetch(CONFIG.API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action,token:tok.get()},data))});
+  const res=await r.json();
+  if(!res.ok){if(res.error==='SESSION_EXPIRED'){tok.set(null);throw new Error('登入已逾時，請重新登入')}throw new Error(res.error||'發生錯誤')}
+  return res}
+const fromPortal=u=>({id:String(u.account),name:u.name,role:(u.roles||[]).join('、'),className:u.className||''});
+// 送不出去的成績先存在這台電腦，同一個帳號下次登入時自動補傳
+const pending=()=>store.get('udcart.pending.v1',[]);
+async function sendScore(record){
+  if(!ONLINE)return'local';
+  try{await api('score.submit',{record});return'ok'}
+  catch(e){const q=pending();q.push({account:S.user&&S.user.id,record});store.set('udcart.pending.v1',q);return'queued'}}
+async function flushPending(){
+  if(!ONLINE||!S.user)return;const q=pending(),mine=q.filter(x=>x.account===S.user.id);if(!mine.length)return;
+  const left=q.filter(x=>x.account!==S.user.id);let sent=0;
+  for(const x of mine){try{await api('score.submit',{record:x.record});sent++}catch(e){left.push(x)}}
+  store.set('udcart.pending.v1',left);if(sent)toast(`已補傳 ${sent} 筆暫存的成績`)}
 
 /* ================= 藥車床位 ================= */
 const CART=CONFIG.cart;
@@ -540,28 +562,46 @@ function resetCart(){binList.forEach(b=>{b.target=0});syncRows();['A','B'].forEa
   botS.target=0;botS.padlock=false;botLock.visible=false;tDrS.target=0;coolerS.target=0;updateLockPill()}
 
 /* ================= 應用狀態 ================= */
-const S={mode:'home',user:store.get('udcart.user',null),set:null,ans:{},seen:{},seenCold:false,seenTray:false,bed:null,blist:[],bagIdx:0,t0:0,timer:null,step:0,handed:false};
+const S={mode:'home',user:ONLINE?null:store.get('udcart.user',null),set:null,ans:{},seen:{},seenCold:false,seenTray:false,bed:null,blist:[],bagIdx:0,t0:0,timer:null,step:0,handed:false};
 let tourHL=[];
 const panel=$('#panel');
-const FOOT=`<footer class="site-footer"><p>本頁內容僅供教學練習，所有病人、醫囑與藥袋皆為虛擬資料，臨床作業請以醫囑與院內規範為準。</p><p>UD 藥車核對訓練｜中國醫藥大學附設醫院藥劑部</p><p>編製：賴苓芠、賴奕妃｜v2.4｜<time datetime="2026-12">2026.12</time> 更新</p></footer>`;
+const FOOT=`<footer class="site-footer"><p>本頁內容僅供教學練習，所有病人、醫囑與藥袋皆為虛擬資料，臨床作業請以醫囑與院內規範為準。</p><p>UD 藥車核對訓練｜中國醫藥大學附設醫院藥劑部</p><p>編製：賴苓芠、賴奕妃｜v3.0｜<time datetime="2026-12">2026.12</time> 更新</p></footer>`;
 const records=()=>store.get('udcart.records.v1',[]);
 
 function home(){S.mode='home';clearInterval(S.timer);S.t0=0;$('#timer').hidden=true;tourHL=[];highlight([]);S.set=genSet(20261207);fillCart(S.set);resetCart();
-  const u=S.user,mine=u?records().filter(r=>r.studentId===u.id).slice(-5).reverse():[];
+  const u=S.user,mine=u&&!ONLINE?records().filter(r=>r.studentId===u.id).slice(-5).reverse():[];
   panel.innerHTML=`<h1>UD 藥車核對訓練</h1><p class="lead">在 ${CART} 藥車上拉出藥盒、打開冰桶、查看頂部托盤，對照系統醫囑、藥袋標籤與袋內藥品，找出品項、數量和放錯床位三種錯誤，最後上鎖交車。</p>
-  ${u?`<div class="who"><span>${esc(u.name)}（${esc(u.role)}）｜${esc(u.id)}</span><button id="chg">更換使用者</button></div>
+  ${u?`<div class="who"><span>${esc(u.name)}（${esc(u.role)}${u.className?'｜'+esc(u.className):''}）｜${esc(u.id)}</span><button id="chg">${ONLINE?'登出':'更換使用者'}</button></div>
   <button class="btn" data-go="tour">導覽與練習</button><button class="btn ghost" data-go="test">正式測驗（${CONFIG.beds} 床，約 10 到 20 分鐘）</button>`
+  :ONLINE?`<form id="plogin"><div class="field"><label for="pacc">帳號（員工代號或學號）</label><input id="pacc" autocomplete="username" required></div>
+  <div class="field"><label for="ppw">密碼</label><input id="ppw" type="password" autocomplete="current-password" required></div><button class="btn" type="submit" id="pgo">登入</button></form>
+  <p class="note">使用藥劑部教學入口網站的帳號登入。忘記密碼請洽管理者重設。</p>`
   :`<form id="login"><div class="field"><label for="uid">員工代號或學號</label><input id="uid" autocomplete="off" required placeholder="例如 P0001 或 S0001"></div><button class="btn" type="submit">登入</button></form><p class="note">登入後會自動帶出姓名與身分。名單中沒有的編號，第一次登入時請填寫一次基本資料。</p>`}
   <p class="note">導覽會帶你認識藥車各部位，練習時每判斷一袋就會看到解析。正式測驗不會提示答案，交車後才顯示成績。</p>
+  <div id="mine"></div>
   ${mine.length?`<h3>我的近期成績</h3><table class="hist"><tr><th>日期</th><th>題組</th><th class="n">分數</th><th class="n">用時</th></tr>${mine.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.setId)}</td><td class="n">${esc(r.score)}</td><td class="n">${esc(mmss(r.seconds))}</td></tr>`).join('')}</table><p class="sample">目前成績只存在這台電腦的瀏覽器裡，之後會改送到 Google 試算表成績總表。</p>`:''}
   ${FOOT}`;
-  $('#chg')?.addEventListener('click',()=>{S.user=null;store.set('udcart.user',null);home()});
+  $('#chg')?.addEventListener('click',async()=>{if(ONLINE){try{await api('logout')}catch(e){}tok.set(null)}S.user=null;store.set('udcart.user',null);home()});
+  $('#plogin')?.addEventListener('submit',async e=>{e.preventDefault();const b=$('#pgo');b.disabled=true;b.textContent='登入中…';
+    try{const r=await api('login',{account:$('#pacc').value.trim(),password:$('#ppw').value});tok.set(r.token);
+      if(r.user.mustChange){changePw(r.user)}else{login(fromPortal(r.user))}}
+    catch(err){toast(err.message);b.disabled=false;b.textContent='登入'}});
+  if(ONLINE&&u)api('score.mine',{game:CONFIG.GAME}).then(r=>{const rs=r.records.filter(x=>x.mode==='測驗').slice(-5).reverse();if(!rs.length||S.mode!=='home')return;
+    $('#mine').innerHTML=`<h3>我的近期成績</h3><table class="hist"><tr><th>日期</th><th>題組</th><th class="n">分數</th><th class="n">用時</th></tr>${rs.map(x=>`<tr><td>${esc(String(x.time).slice(0,10))}</td><td>${esc(x.setId)}</td><td class="n">${esc(x.score)}</td><td class="n">${esc(mmss(Number(x.seconds)||0))}</td></tr>`).join('')}</table><p class="sample">成績存在藥劑部成績總表，練習紀錄也會一併保存。</p>`}).catch(()=>{});
   panel.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>b.dataset.go==='tour'?startTour():startTest());
   $('#login')?.addEventListener('submit',e=>{e.preventDefault();const id=$('#uid').value.trim().toUpperCase();if(!id){toast('請輸入員工代號或學號');return}
     const r=roster().find(x=>x.id.toUpperCase()===id);if(r){login(r)}else newUser(id)});
   setView('q34');
 }
-function login(u){S.user=u;store.set('udcart.user',u);toast(`歡迎，${u.name}`);home()}
+function login(u){S.user=u;if(!ONLINE)store.set('udcart.user',u);toast(`歡迎，${u.name}`);home();flushPending()}
+function changePw(pu){$('#cfmBody').innerHTML=`<h2>第一次登入，請修改密碼</h2><p class="note">${esc(pu.name)}，為了帳號安全，請設定新的密碼（至少 8 個字元）。</p>
+  <form id="cp"><div class="field"><label for="cpOld">目前的密碼</label><input id="cpOld" type="password" autocomplete="current-password" required></div>
+  <div class="field"><label for="cpNew">新密碼</label><input id="cpNew" type="password" autocomplete="new-password" minlength="8" required></div>
+  <div class="field"><label for="cpNew2">再輸入一次新密碼</label><input id="cpNew2" type="password" autocomplete="new-password" minlength="8" required></div>
+  <div class="row2"><button class="btn ghost" type="button" id="cpNo">取消</button><button class="btn" type="submit">儲存並登入</button></div></form>`;
+  $('#cfm').classList.add('show');$('#cpOld').focus();$('#cpNo').onclick=async()=>{$('#cfm').classList.remove('show');try{await api('logout')}catch(e){}tok.set(null);home()};
+  $('#cp').onsubmit=async e=>{e.preventDefault();if($('#cpNew').value!==$('#cpNew2').value){toast('兩次輸入的新密碼不一樣');return}
+    try{await api('changePassword',{oldPassword:$('#cpOld').value,newPassword:$('#cpNew').value});$('#cfm').classList.remove('show');toast('密碼已更新');login(fromPortal(pu))}catch(err){toast(err.message)}}}
 function newUser(id){$('#cfmBody').innerHTML=`<h2>第一次登入</h2><p class="note">名單中沒有 ${esc(id)}，請填寫一次基本資料，之後登入就會自動帶出。</p>
   <form id="nu"><div class="field"><label for="nuName">姓名</label><input id="nuName" required autocomplete="off"></div>
   <div class="field"><label for="nuRole">身分</label><select id="nuRole"><option>新進藥師</option><option>實習生</option><option>其他</option></select></div>
@@ -689,11 +729,16 @@ function openHandover(){const set=S.set,all=set.pts.flatMap(bagsOf),cnt=l=>all.f
    <div class="row2" style="margin-top:8px"><button class="btn ghost" id="hPrint">列印貼紙</button><button class="btn" id="hDone" disabled>${S.mode==='test'?'完成交車並看成績':'完成交車'}</button></div></div>`;
   $('#hand').classList.add('show');$('#hX').onclick=()=>$('#hand').classList.remove('show');
   $('#hPrint').onclick=()=>{S.printTime=vclock();const st=stickerText(set,S.printTime);$('#stk').innerHTML=`<div class="sticker">${esc(st.l1)}${barcode(set.seed)}${esc(st.l2)}</div>`;applySticker(set,S.printTime);fly([-.08,1.25,.45],[-.08,TRAY_TOP+.17,0]);clearPressed();$('#hDone').disabled=false;$('#hPrint').disabled=true};
-  $('#hDone').onclick=()=>{$('#hand').classList.remove('show');S.handed=true;if(S.mode==='test')submit();else{clearInterval(S.timer);toast(`交車完成（${S.printTime}），貼紙已貼在冰桶上`);renderWork()}}}
-function submit(){clearInterval(S.timer);const sec=Math.floor((Date.now()-S.t0)/1000);
+  $('#hDone').onclick=()=>{$('#hand').classList.remove('show');S.handed=true;if(S.mode==='test')submit();else{clearInterval(S.timer);const R=calcResult();sendScore(scoreRecord(R,'練習')).then(st=>toast(`交車完成（${S.printTime}）${st==='ok'?'，練習紀錄已送出':st==='queued'?'，練習紀錄暫存在這台電腦，下次登入會補傳':''}`));renderWork()}}}
+function calcResult(){const sec=Math.floor((Date.now()-S.t0)/1000);
   const rowsD=S.set.pts.flatMap(p=>bagsOf(p).map(b=>({p,b,a:S.ans[b.id]||null})));
   const correct=rowsD.filter(r=>r.a===r.b.err).length,errs=rowsD.filter(r=>r.b.err!=='ok'),found=errs.filter(r=>r.a===r.b.err).length,fa=rowsD.filter(r=>r.b.err==='ok'&&r.a&&r.a!=='ok').length;
   const okRows=rowsD.filter(r=>r.b.err==='ok'),okRight=okRows.filter(r=>r.a==='ok').length,score=Math.round((3*found+okRight)/(3*errs.length+okRows.length)*100);
+  return{sec,rowsD,correct,errs,found,fa,score}}
+function scoreRecord(R,mode){return{game:CONFIG.GAME,mode,score:R.score,maxScore:100,correct:R.correct,total:R.rowsD.length,seconds:R.sec,setId:S.set.seed,
+  detail:{cart:CART,errorsFound:R.found,errorsTotal:R.errs.length,falseAlarms:R.fa,handoverTime:S.printTime||'',ticket:S.set.ticket,
+    items:R.rowsD.map(r=>({bed:r.p.bed,loc:r.b.loc,drug:dname(r.b.drug),answer:r.a,key:r.b.err}))}}}
+function submit(){clearInterval(S.timer);const R=calcResult(),{sec,rowsD,correct,errs,found,fa,score}=R;
   const u=S.user||{};
   const rec={studentId:u.id,name:u.name,role:u.role,game:'ud-cart',level:'正式測驗',setId:S.set.seed,score,correct,total:rowsD.length,errorsFound:found,errorsTotal:errs.length,falseAlarms:fa,seconds:sec,date:today(),handoverTime:S.printTime||'',timestamp:new Date().toISOString(),ticket:S.set.ticket,
     details:rowsD.map(r=>({bed:r.p.bed,loc:r.b.loc,drug:dname(r.b.drug),answer:r.a,key:r.b.err}))};
@@ -705,13 +750,14 @@ function submit(){clearInterval(S.timer);const sec=Math.floor((Date.now()-S.t0)/
    <h3>${wrong.length?'需要再看一次的藥袋':'全部判斷正確，做得很好'}</h3>
    ${wrong.length?`<table class="det stack"><thead><tr><th>床位</th><th>位置</th><th>藥袋標示</th><th>你的判斷</th><th>正確答案</th><th>解析</th></tr></thead><tbody>${wrong.map(r=>`<tr><td data-l="床位">${esc(r.p.bed)}</td><td data-l="位置">${esc(LOC[r.b.loc])}</td><td data-l="藥袋標示">${esc(dname(r.b.drug))}</td><td data-l="你的判斷" class="w">${esc(r.a?ERR[r.a]:'未判斷')}</td><td data-l="正確答案" class="r">${esc(ERR[r.b.err])}</td><td data-l="解析">${esc(r.b.why)}</td></tr>`).join('')}</tbody></table>`:''}
    <div class="row2" style="margin-top:14px"><button class="btn ghost" id="rHome">回首頁</button><button class="btn" id="rAgain">再測一次</button></div>
-   <p class="sample">成績已存在這台電腦的瀏覽器。接上 Google 試算表後會同步送到成績總表。</p></div>`;
+   <p class="sample" id="sendSt">${ONLINE?'成績送出中…':'展示模式：成績只存在這台電腦的瀏覽器。'}</p></div>`;
+  sendScore(scoreRecord(R,'測驗')).then(st=>{const el=$('#sendSt');if(el&&ONLINE)el.textContent=st==='ok'?'成績已送到藥劑部成績總表。':'目前無法連線，成績先暫存在這台電腦，下次登入時會自動補傳。'});
   $('#res').classList.add('show');const cl=()=>$('#res').classList.remove('show');
   $('#resX').onclick=()=>{cl();home()};$('#rHome').onclick=()=>{cl();home()};$('#rAgain').onclick=()=>{cl();startTest()};
   S.mode='done';$('#timer').hidden=true;
 }
 
-home();
+if(ONLINE&&tok.get()){api('me').then(r=>{S.user=fromPortal(r.user);home();flushPending()}).catch(()=>{tok.set(null);home()})}else home();
 window.__ud={fly,S,onPick,frames,bins,coolerS,botS,binList,openHandover};
 }
 </script>
