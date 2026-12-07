@@ -565,26 +565,28 @@ function resetCart(){binList.forEach(b=>{b.target=0});syncRows();['A','B'].forEa
 const S={mode:'home',user:ONLINE?null:store.get('udcart.user',null),set:null,ans:{},seen:{},seenCold:false,seenTray:false,bed:null,blist:[],bagIdx:0,t0:0,timer:null,step:0,handed:false};
 let tourHL=[];
 const panel=$('#panel');
-const FOOT=`<footer class="site-footer"><p>本頁內容僅供教學練習，所有病人、醫囑與藥袋皆為虛擬資料，臨床作業請以醫囑與院內規範為準。</p><p>UD 藥車核對訓練｜中國醫藥大學附設醫院藥劑部</p><p>編製：賴苓芠、賴奕妃｜v3.0｜<time datetime="2026-12">2026.12</time> 更新</p></footer>`;
+const FOOT=`<footer class="site-footer"><p>本頁內容僅供教學練習，所有病人、醫囑與藥袋皆為虛擬資料，臨床作業請以醫囑與院內規範為準。</p><p>UD 藥車核對訓練｜中國醫藥大學附設醫院藥劑部</p><p>編製：賴苓芠、賴奕妃｜v3.1｜<time datetime="2026-12">2026.12</time> 更新</p></footer>`;
 const records=()=>store.get('udcart.records.v1',[]);
 
 function home(){S.mode='home';clearInterval(S.timer);S.t0=0;$('#timer').hidden=true;tourHL=[];highlight([]);S.set=genSet(20261207);fillCart(S.set);resetCart();
   const u=S.user,mine=u&&!ONLINE?records().filter(r=>r.studentId===u.id).slice(-5).reverse():[];
   panel.innerHTML=`<h1>UD 藥車核對訓練</h1><p class="lead">在 ${CART} 藥車上拉出藥盒、打開冰桶、查看頂部托盤，對照系統醫囑、藥袋標籤與袋內藥品，找出品項、數量和放錯床位三種錯誤，最後上鎖交車。</p>
-  ${u?`<div class="who"><span>${esc(u.name)}（${esc(u.role)}${u.className?'｜'+esc(u.className):''}）｜${esc(u.id)}</span><button id="chg">${ONLINE?'登出':'更換使用者'}</button></div>
+  ${u?`<div class="who"><span>${esc(u.name)}（${esc(u.role)}${u.className?'｜'+esc(u.className):''}）｜${esc(u.id)}</span><span>${ONLINE?'<button id="cpw">修改密碼</button>':''}<button id="chg">${ONLINE?'登出':'更換使用者'}</button></span></div>
+  ${ONLINE&&S.usingDefault?'<p class="note">你目前使用的是預設密碼，可以點「修改密碼」換成自己的密碼，也可以繼續使用。</p>':''}
   <button class="btn" data-go="tour">導覽與練習</button><button class="btn ghost" data-go="test">正式測驗（${CONFIG.beds} 床，約 10 到 20 分鐘）</button>`
   :ONLINE?`<form id="plogin"><div class="field"><label for="pacc">帳號（員工代號或學號）</label><input id="pacc" autocomplete="username" required></div>
   <div class="field"><label for="ppw">密碼</label><input id="ppw" type="password" autocomplete="current-password" required></div><button class="btn" type="submit" id="pgo">登入</button></form>
-  <p class="note">使用藥劑部教學入口網站的帳號登入。忘記密碼請洽管理者重設。</p>`
+  <p class="note">使用藥劑部教學入口網站的帳號登入，第一次請用管理者給你的預設密碼。忘記密碼請洽管理者重設。</p>`
   :`<form id="login"><div class="field"><label for="uid">員工代號或學號</label><input id="uid" autocomplete="off" required placeholder="例如 P0001 或 S0001"></div><button class="btn" type="submit">登入</button></form><p class="note">登入後會自動帶出姓名與身分。名單中沒有的編號，第一次登入時請填寫一次基本資料。</p>`}
   <p class="note">導覽會帶你認識藥車各部位，練習時每判斷一袋就會看到解析。正式測驗不會提示答案，交車後才顯示成績。</p>
   <div id="mine"></div>
   ${mine.length?`<h3>我的近期成績</h3><table class="hist"><tr><th>日期</th><th>題組</th><th class="n">分數</th><th class="n">用時</th></tr>${mine.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.setId)}</td><td class="n">${esc(r.score)}</td><td class="n">${esc(mmss(r.seconds))}</td></tr>`).join('')}</table><p class="sample">目前成績只存在這台電腦的瀏覽器裡，之後會改送到 Google 試算表成績總表。</p>`:''}
   ${FOOT}`;
   $('#chg')?.addEventListener('click',async()=>{if(ONLINE){try{await api('logout')}catch(e){}tok.set(null)}S.user=null;store.set('udcart.user',null);home()});
+  $('#cpw')?.addEventListener('click',()=>changePw(u));
   $('#plogin')?.addEventListener('submit',async e=>{e.preventDefault();const b=$('#pgo');b.disabled=true;b.textContent='登入中…';
     try{const r=await api('login',{account:$('#pacc').value.trim(),password:$('#ppw').value});tok.set(r.token);
-      if(r.user.mustChange){changePw(r.user)}else{login(fromPortal(r.user))}}
+      S.usingDefault=!!r.user.mustChange;login(fromPortal(r.user))}
     catch(err){toast(err.message);b.disabled=false;b.textContent='登入'}});
   if(ONLINE&&u)api('score.mine',{game:CONFIG.GAME}).then(r=>{const rs=r.records.filter(x=>x.mode==='測驗').slice(-5).reverse();if(!rs.length||S.mode!=='home')return;
     $('#mine').innerHTML=`<h3>我的近期成績</h3><table class="hist"><tr><th>日期</th><th>題組</th><th class="n">分數</th><th class="n">用時</th></tr>${rs.map(x=>`<tr><td>${esc(String(x.time).slice(0,10))}</td><td>${esc(x.setId)}</td><td class="n">${esc(x.score)}</td><td class="n">${esc(mmss(Number(x.seconds)||0))}</td></tr>`).join('')}</table><p class="sample">成績存在藥劑部成績總表，練習紀錄也會一併保存。</p>`}).catch(()=>{});
@@ -594,14 +596,14 @@ function home(){S.mode='home';clearInterval(S.timer);S.t0=0;$('#timer').hidden=t
   setView('q34');
 }
 function login(u){S.user=u;if(!ONLINE)store.set('udcart.user',u);toast(`歡迎，${u.name}`);home();flushPending()}
-function changePw(pu){$('#cfmBody').innerHTML=`<h2>第一次登入，請修改密碼</h2><p class="note">${esc(pu.name)}，為了帳號安全，請設定新的密碼（至少 8 個字元）。</p>
+function changePw(pu){$('#cfmBody').innerHTML=`<h2>修改密碼</h2><p class="note">${esc(pu.name)}，新密碼至少 8 個字元。不想修改可以直接按取消。</p>
   <form id="cp"><div class="field"><label for="cpOld">目前的密碼</label><input id="cpOld" type="password" autocomplete="current-password" required></div>
   <div class="field"><label for="cpNew">新密碼</label><input id="cpNew" type="password" autocomplete="new-password" minlength="8" required></div>
   <div class="field"><label for="cpNew2">再輸入一次新密碼</label><input id="cpNew2" type="password" autocomplete="new-password" minlength="8" required></div>
-  <div class="row2"><button class="btn ghost" type="button" id="cpNo">取消</button><button class="btn" type="submit">儲存並登入</button></div></form>`;
-  $('#cfm').classList.add('show');$('#cpOld').focus();$('#cpNo').onclick=async()=>{$('#cfm').classList.remove('show');try{await api('logout')}catch(e){}tok.set(null);home()};
+  <div class="row2"><button class="btn ghost" type="button" id="cpNo">取消</button><button class="btn" type="submit">儲存新密碼</button></div></form>`;
+  $('#cfm').classList.add('show');$('#cpOld').focus();$('#cpNo').onclick=()=>$('#cfm').classList.remove('show');
   $('#cp').onsubmit=async e=>{e.preventDefault();if($('#cpNew').value!==$('#cpNew2').value){toast('兩次輸入的新密碼不一樣');return}
-    try{await api('changePassword',{oldPassword:$('#cpOld').value,newPassword:$('#cpNew').value});$('#cfm').classList.remove('show');toast('密碼已更新');login(fromPortal(pu))}catch(err){toast(err.message)}}}
+    try{await api('changePassword',{oldPassword:$('#cpOld').value,newPassword:$('#cpNew').value});$('#cfm').classList.remove('show');S.usingDefault=false;toast('密碼已更新');home()}catch(err){toast(err.message)}}}
 function newUser(id){$('#cfmBody').innerHTML=`<h2>第一次登入</h2><p class="note">名單中沒有 ${esc(id)}，請填寫一次基本資料，之後登入就會自動帶出。</p>
   <form id="nu"><div class="field"><label for="nuName">姓名</label><input id="nuName" required autocomplete="off"></div>
   <div class="field"><label for="nuRole">身分</label><select id="nuRole"><option>新進藥師</option><option>實習生</option><option>其他</option></select></div>
