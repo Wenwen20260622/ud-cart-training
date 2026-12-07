@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UD 藥車核對訓練｜新進藥師與實習生的藥車核對練習</title>
+<meta name="author" content="賴苓芠、賴奕妃（中國醫藥大學附設醫院藥劑部）">
+<meta name="description" content="以 3D RCC1 UD 藥車搭配虛擬醫囑與藥袋，練習藥盒、冰桶與托盤的三方核對，並完成上鎖與交車。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 臨床、冷靜、像藥局工作檯旁的帶教夥伴
+   IDEA: 一台照著 RCC1 實車做的 UD 藥車，可以拉藥盒、開冰桶、上鎖交車
+   PICTURE: 佔滿左側的 3D 藥車，右側是工作單面板
+   COLOUR and TYPE: 藥盒淺藍與床號卡淺綠為主，車體白與托盤米色為輔，警示用磚紅；Noto Sans TC
+   LAYOUT: 頂列工具，左 3D 舞台，右 400px 工作單；900px 以下上下堆疊 */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef2f4,#121719);--paper:light-dark(#ffffff,#1a2124);--ink:light-dark(#17222a,#e5ecef);--ink2:light-dark(#4a5862,#a8b6bd);
+--rule:light-dark(#d4dde2,#2d3a40);--teal:light-dark(#2c6f9e,#7fbbe6);--teal-bg:light-dark(#e3eff7,#1c2f3b);--mint:#d8f0d2;
+--red:light-dark(#b03a2e,#ff8a7a);--red-bg:light-dark(#fbe9e6,#3a1f1b);--ok:light-dark(#2d7a4b,#7fd6a0);--ok-bg:light-dark(#e5f4ea,#1b3324);--amber:light-dark(#9a6400,#f2c04c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{display:flex;flex-direction:column;margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px max(2vw,12px);background:var(--paper);border-bottom:1px solid var(--rule)}
+.brand{font-weight:900;font-size:19px;letter-spacing:.02em;margin-right:auto;display:flex;align-items:center;gap:10px}
+.brand i{width:16px;height:22px;border-radius:3px;background:linear-gradient(#e6dfca 0 22%,#86bde0 22% 62%,#f2f3f1 62%);border:1px solid #b9c2c8;display:inline-block}
+.views{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--rule);background:var(--paper);border-radius:999px;padding:6px 12px;font-size:14px;min-height:36px}
+.chip:hover{border-color:var(--teal)}
+.chip[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff}
+.stat{font-size:14px;color:var(--ink2);display:flex;gap:6px;align-items:center;white-space:nowrap}
+.stat b{color:var(--ink);font-variant-numeric:tabular-nums}
+.lockpill{border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700;white-space:nowrap;background:var(--red-bg);color:var(--red)}
+.lockpill.all{background:var(--ok-bg);color:var(--ok)}
+#timer.warn b{color:var(--amber)}#timer.over b{color:var(--red)}
+</style>
+<header class="top">
+  <div class="brand"><i aria-hidden="true"></i>UD 藥車核對訓練</div>
+  <div class="views" role="group" aria-label="視角">
+    <button class="chip" data-view="q34" aria-pressed="true">3/4 視角</button>
+    <button class="chip" data-view="front">正面</button>
+    <button class="chip" data-view="back">背面</button>
+    <button class="chip" data-view="handle">推把端</button>
+    <button class="chip" data-view="plain">空白端</button>
+    <button class="chip" data-view="top">俯視</button>
+  </div>
+  <span id="lockPill" class="lockpill">上鎖 0 / 3</span>
+  <span class="stat" id="timer" hidden>模擬時間 <b id="vclk">13:00</b>｜已用 <b id="used">00:00</b></span>
+</header>
+<style>
+.rowbar{display:grid;gap:6px;padding:8px max(2vw,12px);background:var(--paper);border-bottom:1px solid var(--rule)}
+.rowbar .rl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.rowbar .lb{font-size:13px;font-weight:700;color:var(--ink2);margin-right:2px;white-space:nowrap}
+.rowbar .sep{width:1px;height:24px;background:var(--rule);margin:0 4px}
+@media(max-width:600px){.rowbar .sep{display:none}}
+.rowbar .chip[aria-pressed=true]{background:var(--teal-bg);border-color:var(--teal);color:var(--teal)}
+</style>
+<nav class="rowbar" aria-label="抽屜">
+  <div class="rl"><span class="lb">正面抽屜</span><span id="rowsA" class="views"></span></div>
+  <div class="rl"><span class="lb">背面抽屜</span><span id="rowsB" class="views"></span><span class="sep" aria-hidden="true"></span><button class="chip" id="closeAll">全部推回</button></div>
+</nav>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 400px;flex:1 1 0;min-height:560px}
+.stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,light-dark(#ffffff,#1c2427),var(--bg) 70%)}
+.stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.hint{position:absolute;left:14px;bottom:12px;font-size:13px;color:var(--ink2);background:color-mix(in srgb,var(--paper) 85%,transparent);padding:6px 10px;border-radius:8px;pointer-events:none;max-width:calc(100% - 28px)}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--paper);font-size:13px;padding:4px 8px;border-radius:6px;transform:translate(12px,12px);white-space:nowrap;display:none;z-index:3}
+#loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink2);font-size:15px}
+.panel{background:var(--paper);border-left:1px solid var(--rule);overflow-y:auto;padding:22px 22px 28px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr;flex:none}.stage{height:56vh;min-height:340px}.panel{border-left:0;border-top:1px solid var(--rule)}}
+</style>
+<main class="wrap">
+  <section class="stage" id="stage" aria-label="3D UD 藥車 RCC1">
+    <div id="loading">藥車組裝中…</div>
+    <div id="tip"></div>
+    <div class="hint" id="hint">拖曳旋轉、滾輪縮放。點藥盒拉出，點冰桶開蓋，點鎖桿圓頭上提或放下。</div>
+  </section>
+
+<style>
+h1{font-size:30px;line-height:1.15;margin:0 0 8px;font-weight:900;text-wrap:balance}
+h2{font-size:20px;line-height:1.3;margin:0 0 6px;font-weight:700}
+h3{font-size:16px;margin:18px 0 8px}
+.lead{color:var(--ink2);margin:0 0 18px}
+.field{display:grid;gap:4px;margin-bottom:12px}
+.field label{font-size:14px;font-weight:500}
+.field input,.field select{font-size:16px;padding:10px 12px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);min-height:44px}
+.btn{display:block;width:100%;min-height:48px;border-radius:10px;border:1px solid var(--teal);background:var(--teal);color:#fff;font-weight:700;font-size:16px;padding:10px 14px;margin-top:10px}
+.btn.ghost{background:transparent;color:var(--teal)}
+.btn.warn{background:var(--red);border-color:var(--red)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.note{font-size:13px;color:var(--ink2)}
+.who{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--teal-bg);border-radius:10px;padding:10px 12px;font-size:15px}
+.who button{border:0;background:none;color:var(--teal);font-size:14px;text-decoration:underline;min-height:36px}
+.card{border:1px solid var(--rule);border-radius:12px;padding:14px;margin-top:12px;background:var(--bg)}
+.beds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.beds button{width:100%;text-align:left;border:1px solid var(--rule);background:var(--paper);border-radius:10px;padding:8px 10px;min-height:44px;font-size:14px;line-height:1.3}
+.beds button.cur{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+.beds b{font-size:15px;display:block}
+.beds .st{font-size:12px;color:var(--ink2)}
+.beds .done .st{color:var(--ok)}
+.grp{margin-top:10px}.grp h4{margin:0 0 4px;font-size:13px;color:var(--ink2);font-weight:700}
+.baglist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.baglist button{width:100%;display:flex;justify-content:space-between;gap:8px;align-items:center;border:1px solid var(--rule);background:var(--paper);border-radius:8px;padding:8px 10px;min-height:44px;font-size:14px;text-align:left}
+.tag{font-size:12px;border-radius:999px;padding:2px 8px;white-space:nowrap;background:var(--rule)}
+.tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.err{background:var(--red-bg);color:var(--red)}
+.step{font-size:13px;color:var(--teal);font-weight:700}
+.prog{height:6px;background:var(--rule);border-radius:3px;overflow:hidden;margin:10px 0 4px}.prog i{display:block;height:100%;background:var(--teal);transition:width .3s}
+.checks{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;font-size:14px}
+.checks li::before{content:"○";display:inline-block;width:1.4em;color:var(--ink2)}
+.checks li.y::before{content:"●";color:var(--ok)}
+.big{font-size:52px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}.kv dt{color:var(--ink2)}.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+table.hist{width:100%;border-collapse:collapse;font-size:13px}.hist td,.hist th{padding:5px 4px;border-bottom:1px solid var(--rule);text-align:left}.hist td.n{text-align:right;font-variant-numeric:tabular-nums}
+.site-footer{margin-top:28px;padding-top:14px;border-top:1px solid var(--rule);font-size:14px;line-height:1.7;color:var(--ink2)}
+.site-footer p{margin:0}
+.sample{font-size:12px;color:var(--ink2);margin-top:6px}
+</style>
+  <aside class="panel" id="panel" aria-live="polite"></aside>
+</main>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(10,18,24,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+.ov.show{display:flex}
+.dlg{background:var(--paper);border-radius:16px;width:min(1180px,100%);max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.dlg.sm{width:min(460px,100%);padding:22px}
+.dlg.md{width:min(760px,100%)}
+.dh{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--rule);position:sticky;top:0;background:var(--paper);z-index:1}
+.dh h2{margin:0;margin-right:auto;font-size:18px}
+.x{border:0;background:transparent;font-size:26px;line-height:1;width:44px;height:44px;border-radius:8px}
+.x:hover{background:var(--bg)}
+.three{display:grid;grid-template-columns:1.2fr .9fr 1fr;gap:16px;padding:18px 20px}
+@media(max-width:900px){.three{grid-template-columns:1fr}}
+.col h3{margin:0 0 8px;font-size:14px;color:var(--ink2);font-weight:700}
+.his{border:1px solid #2b4c6f;border-radius:6px;overflow:hidden;font-size:13px;background:#f7f9fc;color:#14253a}
+.his-h{background:#2b4c6f;color:#fff;padding:6px 10px;font-weight:700;display:flex;justify-content:space-between;gap:8px}
+.his-p{padding:8px 10px;border-bottom:1px solid #c9d4e2;display:flex;flex-wrap:wrap;gap:4px 14px}
+.his-p b{font-size:15px}
+.scroll{overflow-x:auto}
+.his table{width:100%;border-collapse:collapse}.his th{background:#dfe7f1;font-weight:500;text-align:left;padding:5px 8px;font-size:12px;white-space:nowrap}.his td{padding:6px 8px;border-top:1px solid #e1e7ef}.his td.n{text-align:right}
+.his .mk{font-size:11px;border-radius:4px;padding:1px 5px;margin-left:4px;white-space:nowrap}
+.mk.cold{background:#dcebfb;color:#1f5fa8}.mk.big{background:#f3e6c9;color:#80581a}
+.his-body{padding:12px 14px;display:grid;gap:6px}
+.bag{border-radius:10px;background:#fbfbf8;color:#1d1d1d;border:1px solid #cfcfc4;box-shadow:0 2px 0 #e6e6dc;padding:0 0 10px;font-size:14px;position:relative;overflow:hidden}
+.bag::before{content:"";display:block;height:14px;background:repeating-linear-gradient(90deg,#d8e9f4 0 6px,#fbfbf8 6px 9px)}
+.bag-in{padding:8px 14px 0}
+.bag-t{font-size:12px;color:#5a5a50;display:flex;justify-content:space-between}
+.bag-bed{font-size:28px;font-weight:900;letter-spacing:.02em;line-height:1.1;margin:4px 0}
+.bag-drug{font-size:19px;font-weight:700;margin:10px 0 2px;padding-top:8px;border-top:1px dashed #b9b9ad}
+.bag dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0 0}.bag dt{color:#6a6a60}.bag dd{margin:0}
+.coldtag{display:inline-block;background:#1f5fa8;color:#fff;font-size:12px;font-weight:700;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.unit{border:1px solid var(--rule);border-radius:10px;padding:8px 6px;text-align:center;background:light-dark(#fff,#222b2e)}
+.unit svg{width:100%;height:64px;display:block}
+.unit .nm{font-size:13px;font-weight:700;line-height:1.25;margin-top:4px;overflow-wrap:anywhere}
+.unit .sg{font-size:12px;color:var(--ink2)}
+.judge{padding:4px 20px 18px}
+.judge .opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(max-width:600px){.judge .opts{grid-template-columns:1fr 1fr}}
+.opt{min-height:52px;border-radius:10px;border:2px solid var(--rule);background:var(--paper);font-weight:700;font-size:15px}
+.opt:hover{border-color:var(--teal)}
+.opt[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff}
+.opt.okb[aria-pressed=true]{background:var(--ok);border-color:var(--ok)}
+.fb{margin-top:12px;padding:12px 14px;border-radius:10px;font-size:15px}
+.fb.good{background:var(--ok-bg);color:var(--ok)}.fb.bad{background:var(--red-bg);color:var(--red)}
+.fb span{color:var(--ink);display:block;margin-top:4px}
+.nav{display:flex;gap:8px;align-items:center;margin-top:12px}.nav .sp{margin-right:auto;color:var(--ink2);font-size:14px}
+.nav button{min-height:44px;border-radius:10px;border:1px solid var(--rule);background:var(--paper);padding:8px 14px}
+.res{padding:18px 20px}
+table.det{width:100%;border-collapse:collapse;font-size:14px}.det th,.det td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--rule);vertical-align:top}.det th{font-size:13px;color:var(--ink2);font-weight:500}
+.det td:nth-child(-n+4),.det th{white-space:nowrap}.det .w{color:var(--red);font-weight:700}.det .r{color:var(--ok);font-weight:700}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;white-space:normal!important}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--ink2)}}
+.sticker{display:inline-block;background:#fff;color:#111;border:1px solid #bbb;border-radius:4px;padding:8px 12px;font:13px/1.3 ui-monospace,Menlo,Consolas,monospace;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+.sticker svg{display:block;width:220px;height:34px;margin:4px 0}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;font-size:15px;z-index:40;display:none;max-width:90vw}
+</style>
+<div class="ov" id="chk" role="dialog" aria-modal="true" aria-labelledby="chkTitle"><div class="dlg" id="chkBody"></div></div>
+<div class="ov" id="res" role="dialog" aria-modal="true" aria-labelledby="resTitle"><div class="dlg" id="resBody"></div></div>
+<div class="ov" id="hand" role="dialog" aria-modal="true" aria-labelledby="handTitle"><div class="dlg md" id="handBody"></div></div>
+<div class="ov" id="cfm" role="dialog" aria-modal="true"><div class="dlg sm" id="cfmBody"></div></div>
+<div id="toast" role="status"></div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+{
+/* ================= 設定（可依實際情況修改） ================= */
+const CONFIG={cart:'RCC1',shiftStart:'13:00',shiftEnd:'14:30',beds:10};
+// 學員名單範例：之後改由 Google 試算表成績總表的「名單」分頁帶入
+const ROSTER_SAMPLE=[{id:'P0001',name:'王小明',role:'新進藥師'},{id:'S0001',name:'林小華',role:'實習生'}];
+
+/* ================= 基本工具 ================= */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mulberry=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',2800)}
+const pad=n=>String(n).padStart(2,'0');
+const today=(sep='.')=>{const d=new Date();return `${d.getFullYear()}${sep}${pad(d.getMonth()+1)}${sep}${pad(d.getDate())}`};
+const mmss=s=>`${pad(Math.floor(s/60))}:${pad(s%60)}`;
+const toMin=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};const fmtMin=v=>`${pad(Math.floor(v/60)%24)}:${pad(v%60)}`;
+const elapsed=()=>S.t0?Math.floor((Date.now()-S.t0)/1000):0;
+const vclock=()=>fmtMin(toMin(CONFIG.shiftStart)+Math.floor(elapsed()/60));
+const roster=()=>[...ROSTER_SAMPLE,...store.get('udcart.roster.v1',[])];
+
+/* ================= 藥車床位 ================= */
+const CART=CONFIG.cart;
+const A_BEDS=['01','02','03','05','06','07','08','09','10','11','12','13'].map(n=>`${CART}-${n}`);
+const B_BEDS=['15','16','17','18','19','20','21','22'].map(n=>`${CART}-${n}`).concat(['','','','']);
+const ALL_BEDS=[...A_BEDS,...B_BEDS].filter(Boolean);
+const bedCmp=(a,b)=>ALL_BEDS.indexOf(a)-ALL_BEDS.indexOf(b);
+
+/* ================= 藥品與醫囑（虛擬資料） ================= */
+const FORM={tab:{u:'錠',n:'單顆鋁箔錠'},pack:{u:'包',n:'預包藥包'},vial:{u:'瓶',n:'注射劑（小瓶）'},amp:{u:'支',n:'注射劑（安瓿）'},pen:{u:'支',n:'胰島素筆'},ivbag:{u:'袋',n:'輸液袋'},bottle:{u:'瓶',n:'口服液'}};
+const DRUGS={
+AML5:{n:'Amlodipine',s:'5 mg',f:'tab',lk:'AML10',c:'#f4f4f4'},AML10:{n:'Amlodipine',s:'10 mg',f:'tab',lk:'AML5',c:'#f4f4f4'},
+MET500:{n:'Metformin',s:'500 mg',f:'tab',lk:'MTP50',c:'#ffffff'},MTP50:{n:'Metoprolol',s:'50 mg',f:'tab',lk:'MET500',c:'#f6d9e2'},
+HYD25:{n:'Hydralazine',s:'25 mg',f:'tab',lk:'HYX25',c:'#f3e3a8'},HYX25:{n:'Hydroxyzine',s:'25 mg',f:'tab',lk:'HYD25',c:'#cfe3f6'},
+FAM20:{n:'Famotidine',s:'20 mg',f:'tab',lk:'FUR40',c:'#f2d2b8'},FUR40:{n:'Furosemide',s:'40 mg',f:'tab',lk:'FAM20',c:'#ffffff'},
+ASA100:{n:'Aspirin',s:'100 mg',f:'tab',lk:'ALL100',c:'#ffffff'},ALL100:{n:'Allopurinol',s:'100 mg',f:'tab',lk:'ASA100',c:'#ffffff'},
+ATO20:{n:'Atorvastatin',s:'20 mg',f:'tab',lk:'ROS10',c:'#ffffff'},ROS10:{n:'Rosuvastatin',s:'10 mg',f:'tab',lk:'ATO20',c:'#f6c9c0'},
+LOR05:{n:'Lorazepam',s:'0.5 mg',f:'tab',lk:'ALP05',c:'#ffffff'},ALP05:{n:'Alprazolam',s:'0.5 mg',f:'tab',lk:'LOR05',c:'#ffffff'},
+MGO250:{n:'Magnesium oxide',s:'250 mg',f:'pack',lk:'MGO500',c:'#ffffff'},MGO500:{n:'Magnesium oxide',s:'500 mg',f:'pack',lk:'MGO250',c:'#ffffff'},
+APAP500:{n:'Acetaminophen',s:'500 mg',f:'pack',lk:'APAP325',c:'#ffffff'},APAP325:{n:'Acetaminophen',s:'325 mg',f:'pack',lk:'APAP500',c:'#ffffff'},
+SEN12:{n:'Sennoside',s:'12 mg',f:'pack',lk:'MGO250',c:'#e9c56b'},
+CFZ1:{n:'Cefazolin',s:'1 g',f:'vial',lk:'CTX1',c:'#3b7dd8'},CTX1:{n:'Ceftriaxone',s:'1 g',f:'vial',lk:'CFZ1',c:'#2e9e6b'},
+PAN40:{n:'Pantoprazole',s:'40 mg',f:'vial',lk:'ESO40',c:'#d6453d'},ESO40:{n:'Esomeprazole',s:'40 mg',f:'vial',lk:'PAN40',c:'#7b4fc9'},
+FURI:{n:'Furosemide',s:'20 mg/2 mL',f:'amp',lk:'FAMI',c:'#c9a227'},FAMI:{n:'Famotidine',s:'20 mg/2 mL',f:'amp',lk:'FURI',c:'#c9a227'},
+GLAR:{n:'Insulin glargine',s:'300 U/3 mL',f:'pen',lk:'ASP',c:'#7d4fb3',cold:1},ASP:{n:'Insulin aspart',s:'300 U/3 mL',f:'pen',lk:'GLAR',c:'#e07a1f',cold:1},
+RI:{n:'Insulin regular',s:'1000 U/10 mL',f:'vial',lk:'NPH',c:'#e2c14a',cold:1},NPH:{n:'Insulin isophane (NPH)',s:'1000 U/10 mL',f:'vial',lk:'RI',c:'#3d8f5a',cold:1},
+MTZ:{n:'Metronidazole',s:'500 mg/100 mL',f:'ivbag',lk:'FLC',c:'#d9534f',big:1},FLC:{n:'Fluconazole',s:'200 mg/100 mL',f:'ivbag',lk:'MTZ',c:'#3b7dd8',big:1},
+LAC:{n:'Lactulose',s:'60 mL',f:'bottle',lk:'KCLS',c:'#c98b2b',big:1},KCLS:{n:'Potassium chloride 口服液',s:'60 mL',f:'bottle',lk:'LAC',c:'#7a8f9e',big:1}
+};
+const FREQ={QD:[1,'每日一次'],BID:[2,'每日兩次'],TID:[3,'每日三次'],QID:[4,'每日四次'],HS:[1,'睡前一次'],Q8H:[3,'每 8 小時'],Q12H:[2,'每 12 小時'],TIDAC:[3,'三餐飯前']};
+const ROUTE={PO:'口服',IV:'靜脈注射',SC:'皮下注射'};
+const LOC={bin:'藥盒',cold:'冰桶',tray:'頂部托盤'};
+// [藥品, 每次劑量, 途徑, 頻次, 固定數量, 劑量文字]
+const TPL=[['AML5',1,'PO','QD'],['MET500',1,'PO','BID'],['HYD25',1,'PO','TID'],['FAM20',1,'PO','BID'],['FUR40',1,'PO','QD'],['ASA100',1,'PO','QD'],['ATO20',1,'PO','HS'],['LOR05',1,'PO','HS'],['MGO250',1,'PO','TID'],['SEN12',2,'PO','HS'],['APAP500',1,'PO','QID'],['ALL100',1,'PO','QD'],['MTP50',1,'PO','BID'],['CFZ1',1,'IV','Q8H'],['CTX1',1,'IV','QD'],['PAN40',1,'IV','QD'],['FURI',1,'IV','Q12H'],['FAMI',1,'IV','Q12H'],
+ ['GLAR',1,'SC','HS',1,'12 U'],['ASP',1,'SC','TIDAC',1,'6 U'],['NPH',1,'SC','BID',1,'10 U'],['MTZ',1,'IV','Q8H'],['FLC',1,'IV','QD'],['LAC',1,'PO','TID',1,'15 mL']];
+const SUR='陳林黃張李王吳劉蔡楊許鄭謝郭洪曾邱廖賴周'.split('');
+const G1='志美淑家俊雅冠怡建秀宗麗明玉國靜文惠永佩'.split('');
+const G2='明華玲豪芬婷宏珍德君成雯傑萍輝娟昌蓉信芳'.split('');
+const dname=k=>`${DRUGS[k].n} ${DRUGS[k].s}`;
+const unitOf=k=>FORM[DRUGS[k].f].u;
+const locOf=k=>DRUGS[k].cold?'cold':DRUGS[k].big?'tray':'bin';
+const doseTxt=o=>o.dtxt||`${o.dose} ${unitOf(o.drug)}`;
+const ERR={ok:'正確',item:'品項錯誤',qty:'數量錯誤',bed:'放錯床位'};
+
+let bagSeq=0;
+function mkBag(p,o){return{id:++bagSeq,owner:{bed:p.bed,name:p.name,chart:p.chart},drug:o.drug,dose:o.dose,dtxt:o.dtxt,route:o.route,freq:o.freq,qty:o.qty,loc:locOf(o.drug),items:[{drug:o.drug,n:o.qty}],err:'ok',why:'系統醫囑、藥袋標籤與袋內藥品三方一致。'}}
+function genSet(seed){
+  const R=mulberry(seed),pick=a=>a[Math.floor(R()*a.length)],shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const beds=shuf(ALL_BEDS).slice(0,CONFIG.beds).sort(bedCmp),names=new Set();
+  const pts=beds.map(bed=>{let name;do{name=pick(SUR)+pick(G1)+pick(G2)}while(names.has(name));names.add(name);
+    const n=2+Math.floor(R()*3),orders=[];const cnt={iv:0,cold:0,tray:0};
+    for(const t of shuf(TPL)){if(orders.length>=n)break;const L=locOf(t[0]);
+      if(L==='bin'&&t[2]==='IV'&&cnt.iv>=1)continue;if(L!=='bin'&&cnt[L]>=1)continue;
+      if(orders.some(o=>o.drug===t[0]||DRUGS[o.drug].lk===t[0]||DRUGS[t[0]].n===DRUGS[o.drug].n))continue;
+      if(L==='bin'&&t[2]==='IV')cnt.iv++;if(L!=='bin')cnt[L]++;
+      orders.push({drug:t[0],dose:t[1],route:t[2],freq:t[3],qty:t[4]??t[1]*FREQ[t[3]][0],dtxt:t[5],fixed:!!t[4]})}
+    if(!orders.some(o=>locOf(o.drug)==='bin')){const t=pick(TPL.filter(x=>locOf(x[0])==='bin'&&x[2]==='PO'));orders.push({drug:t[0],dose:t[1],route:t[2],freq:t[3],qty:t[1]*FREQ[t[3]][0]})}
+    return{bed,name,chart:String(10000000+Math.floor(R()*89999999)),sex:pick(['男','女']),age:38+Math.floor(R()*50),orders,bags:[]}});
+  pts.forEach(p=>p.orders.forEach(o=>p.bags.push(mkBag(p,o))));
+  const types=shuf(['item','item','qty','qty','bed','bed',pick(['item','qty','bed'])]);
+  shuf(pts).slice(0,types.length).forEach((p,k)=>{
+    const ty=types[k];
+    if(ty==='bed'){const q=pick(pts.filter(x=>x!==p)),o=pick(q.orders.filter(x=>locOf(x.drug)==='bin')),b=mkBag(q,o);b.err='bed';b.why=`藥袋標籤是 ${q.bed} ${q.name} 的藥，卻放在 ${p.bed} 的藥盒裡。核對時第一步就要對床號與姓名。`;p.bags.push(b);return}
+    const b=pick(p.bags.filter(x=>x.err==='ok')),o=p.orders.find(x=>x.drug===b.drug),lk=DRUGS[b.drug].lk,u=unitOf(b.drug);b.err=ty;
+    if(ty==='item'){
+      if(R()<.4){b.drug=lk;b.items=[{drug:lk,n:b.qty}];b.why=`系統醫囑是 ${dname(o.drug)}，但藥袋標籤和袋內藥品都是 ${dname(lk)}。藥袋與藥品彼此相符，仍要回頭對系統醫囑才抓得到。`}
+      else if(b.qty>1&&R()<.5){b.items=[{drug:o.drug,n:b.qty-1},{drug:lk,n:1}];b.why=`袋內混入 1 ${unitOf(lk)} ${dname(lk)}，與醫囑和藥袋標示的 ${dname(o.drug)} 不符。每一個藥品的標籤都要看，不能只看第一個。`}
+      else{b.items=[{drug:lk,n:b.qty}];b.why=`藥袋標示 ${dname(o.drug)}，袋內卻是 ${dname(lk)}。兩者名稱或含量相近，屬於外觀或名稱相似藥品。`}
+    }else{
+      if(!o.fixed&&o.qty>1&&R()<.4){const w=o.qty-1;b.qty=w;b.items=[{drug:b.drug,n:w}];b.why=`醫囑是每次 ${doseTxt(o)}、${o.freq}（${FREQ[o.freq][1]}），一天應有 ${o.qty} ${u}；藥袋標示與袋內都只有 ${w} ${u}。要用劑量乘頻次自己算一次。`}
+      else{const w=(o.qty>1&&R()<.5)?o.qty-1:o.qty+1;b.items=[{drug:b.drug,n:w}];b.why=`醫囑與藥袋標示為 ${o.qty} ${u}，袋內實際有 ${w} ${u}。數量要逐一點清。`}
+    }});
+  pts.forEach(p=>p.bags=shuf(p.bags));
+  return{seed,pts,ticket:'F+'+String(1000000000+Math.floor(R()*8999999999)).slice(-10)};
+}
+
+/* ================= 3D 場景 ================= */
+const stage=$('#stage');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+stage.appendChild(renderer.domElement);$('#loading').remove();
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(34,1,0.05,60);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.minDistance=.35;controls.maxDistance=5;controls.maxPolarAngle=Math.PI*.495;controls.target.set(0,.62,0);
+camera.position.set(1.4,1.35,1.75);
+scene.add(new THREE.HemisphereLight(0xffffff,0xa8a8a0,1.55));
+const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(2,4,3);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-1.2,right:1.2,top:1.4,bottom:-1.2});sun.shadow.bias=-.0005;scene.add(sun);
+const fill=new THREE.DirectionalLight(0xe6f0ff,.65);fill.position.set(-3,2,-2.5);scene.add(fill);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(10,10),new THREE.ShadowMaterial({opacity:.16}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+
+const mat=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.6,metalness:.02,...o});
+const M={white:mat(0xf2f3f1,{roughness:.5}),panel:mat(0xeceeed,{roughness:.55}),alu:mat(0xcfd2d4,{metalness:.3,roughness:.4}),cream:mat(0xe6dfc9,{roughness:.85}),
+ blueBin:mat(0x86bde0,{roughness:.35}),blueDr:mat(0x97bfdc,{roughness:.45}),label:mat(0xd8f0d2),steel:mat(0xd0d4d7,{metalness:.75,roughness:.22}),
+ grey:mat(0x8b9096,{roughness:.7}),dark:mat(0x3b3f43,{roughness:.8}),orange:mat(0xe0705a,{roughness:.6}),hole:mat(0x111111,{roughness:.9}),
+ coolW:mat(0xfbfbfb,{roughness:.3}),coolB:mat(0x1f5fbf,{roughness:.4}),brass:mat(0xc9a64b,{metalness:.6,roughness:.35}),bag:mat(0xfbfbf7,{roughness:.4,transparent:true,opacity:.93}),
+ clear:mat(0xffffff,{transparent:true,opacity:.28,roughness:.1})};
+const PARTS={};const pickables=[];
+function reg(m,ud){m.userData=ud;m.castShadow=true;m.receiveShadow=true;pickables.push(m);(PARTS[ud.key]??=[]).push(m);return m}
+function box(w,h,d,m,x,y,z,parent,ud){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o);return ud?reg(o,ud):(o.castShadow=o.receiveShadow=true,o)}
+function cyl(r,h,m,x,y,z,parent,axis,ud){const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,20),m);o.position.set(x,y,z);if(axis==='x')o.rotation.z=Math.PI/2;if(axis==='z')o.rotation.x=Math.PI/2;parent.add(o);return ud?reg(o,ud):(o.castShadow=true,o)}
+function tex(draw,w=256,h=80){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t}
+function bedTex(txt){return tex((g,w,h)=>{g.fillStyle='#d8f0d2';g.fillRect(0,0,w,h);g.strokeStyle='#333';g.lineWidth=2;g.strokeRect(6,6,w-12,h-12);if(txt){g.fillStyle='#111';g.font='900 44px Arial,"Noto Sans TC",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,w/2,h/2+2)}})}
+function plane(w,h,t,x,y,z,parent,ud,ry=0){const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map:t,roughness:.5}));o.position.set(x,y,z);o.rotation.y=ry;parent.add(o);if(ud)reg(o,ud);return o}
+
+const cart=new THREE.Group();scene.add(cart);
+// 尺寸（公尺，依照片比例估算）
+const W=.58,D=.50,HW=W/2,HD=D/2,Y0=.15,YB=.47,Y1=.50,RH=.078,ROWS=4,Y2=Y1+ROWS*RH,Y3=Y2+.08,YT=Y3+.012;
+const U={body:{key:'body',name:'車體'},plain:{key:'plainEnd',name:'空白端面板'},tray:{key:'tray',name:'頂部托盤（大型藥品放這裡）',type:'tray'},
+ handle:{key:'handle',name:'推把',type:'none'},caster:{key:'caster',name:'腳輪（橘色踏板為煞車）'},band:{key:'band',name:'鎖孔面板'}};
+// 立柱與面板
+[[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([sx,sz])=>box(.04,YT-.13,.04,M.alu,sx*(HW-.005),(YT+.13)/2,sz*(HD-.005),cart,U.body));
+box(.012,Y3-Y0,D-.04,M.panel,-HW,(Y3+Y0)/2,0,cart,U.plain);
+box(.012,Y3-Y0,D-.04,M.panel,HW,(Y3+Y0)/2,0,cart,U.body);
+box(W+.01,.03,D+.01,M.white,0,.135,0,cart,U.body);
+[1,-1].forEach(sg=>{const kx=-.05*sg;box(W-.04,.03,.01,M.white,0,Y0+.0,sg*(HD+.002),cart,U.body);box(W-.04,Y3-Y2,.012,M.white,0,(Y2+Y3)/2,sg*(HD-.004),cart,U.band);
+ cyl(.011,.004,M.hole,kx,Y2+.045,sg*(HD+.003),cart,'z',U.band);
+});
+box(W-.04,.01,D-.04,M.panel,0,Y1-.012,0,cart);box(W-.04,Y2-Y1,.008,M.panel,0,(Y1+Y2)/2,0,cart);
+// 頂部托盤
+const tray=new THREE.Group();tray.position.y=YT;cart.add(tray);
+box(W+.07,.035,D+.07,M.cream,0,.0175,0,tray,U.tray);
+[[0,(D+.07)/2-.012,W+.07,.024],[0,-(D+.07)/2+.012,W+.07,.024]].forEach(([x,z,w,d])=>box(w,.03,d,M.cream,x,.05,z,tray,U.tray));
+[(W+.07)/2-.012,-(W+.07)/2+.012].forEach(x=>box(.024,.03,D+.07,M.cream,x,.05,0,tray,U.tray));
+const TRAY_TOP=YT+.035;
+// 推把端（+x）：可拉出的托盤抽屜、推把、橫條
+const tDr=new THREE.Group();tDr.position.set(HW+.006,Y3-.035,0);cart.add(tDr);
+const UT={key:'trayDrawer',name:'可拉出的托盤（放置物品）',type:'trayDrawer'};
+box(.012,.04,D-.07,M.blueDr,0,0,0,tDr,UT);box(.008,.016,.09,M.steel,.009,0,0,tDr,UT);box(D-.1,.006,D-.08,M.panel,-(D-.1)/2,-.016,0,tDr);
+const tDrS={g:tDr,open:0,target:0};
+cyl(.013,D-.06,M.steel,HW+.075,Y2-.02,0,cart,'z',{key:'handle',name:'推車手把'});
+[-1,1].forEach(s=>{box(.075,.04,.006,M.steel,HW+.04,Y2-.02,s*(HD-.06),cart,{key:'handle',name:'推車手把'})});
+box(.006,.016,D-.1,M.steel,HW+.01,.36,0,cart,U.body);
+// 腳輪
+[[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([sx,sz])=>{const x=sx*(HW-.06),z=sz*(HD-.07);
+ cyl(.013,.02,M.grey,x,.11,z,cart,null,U.caster);box(.05,.05,.07,M.grey,x,.085,z,cart,U.caster);
+ cyl(.055,.032,M.dark,x,.055,z,cart,'x',U.caster);cyl(.03,.036,M.grey,x,.055,z,cart,'x',U.caster);
+ box(.045,.016,.04,M.orange,x,.105,z+sz*.05,cart,U.caster)});
+
+// 藥盒（每床一個，可單獨拉出）
+const BIN_W=(W-.06)/3,BIN_D=.21,BIN_H=.058,BIN_OPEN=.16;
+const bins={},binList=[];
+function buildSide(side,beds){
+  const sg=side==='A'?1:-1;
+  for(let r=0;r<ROWS;r++)for(let c=0;c<3;c++){
+    const bed=beds[r*3+c],cx=-HW+.03+BIN_W*(c+.5),g=new THREE.Group(),y=Y2-RH/2-r*RH-.004;
+    g.position.set(side==='A'?cx:-cx,y,sg*(HD-.004));g.rotation.y=side==='A'?0:Math.PI;cart.add(g);
+    const bw=BIN_W-.01,ud={key:'bins'+side,name:bed?`藥盒 ${bed}`:'空藥盒（未使用）',type:'bin',bed,side};
+    box(bw,.004,BIN_D,M.blueBin,0,-BIN_H/2,-BIN_D/2+.01,g,ud);
+    box(.004,BIN_H,BIN_D,M.blueBin,-bw/2,0,-BIN_D/2+.01,g,ud);box(.004,BIN_H,BIN_D,M.blueBin,bw/2,0,-BIN_D/2+.01,g,ud);
+    box(bw,BIN_H,.004,M.blueBin,0,0,-BIN_D+.01,g,ud);
+    box(bw,BIN_H*.55,.006,M.blueBin,0,-BIN_H*.22,.01,g,ud);
+    const sl=box(bw+.004,.028,.012,M.blueBin,0,BIN_H*.18,.024,g,ud);sl.rotation.x=-.5;
+    const lab=plane(.105,.026,bedTex(bed),0,BIN_H*.2,.034,g,{...ud,key:'label',name:bed?`床號卡 ${bed}`:'空白床號卡'});lab.rotation.x=-.5;
+    const cl=box(bw-.02,.03,.002,M.clear,0,BIN_H*.21,.036,g);cl.rotation.x=-.5;
+    const bagG=new THREE.Group();g.add(bagG);
+    const o={g,side,sg,bed,open:0,target:0,bagG};binList.push(o);if(bed)bins[bed]=o;
+  }
+}
+buildSide('A',A_BEDS);buildSide('B',B_BEDS);
+
+// 鎖桿框架（每面一組）：只有點圓頭才會上提或放下；上提後圓頭往內推卡進孔洞，鐵環與鐵片的孔對齊後掛鎖
+const frames={};
+[['A',1],['B',-1]].forEach(([side,sg])=>{
+  const g=new THREE.Group();cart.add(g);const z=sg*(HD+.03),kx=-.05*sg;
+  const FU={key:'bar'+side,name:'鎖桿圓頭（點這裡上提或放下）',type:'knob',side},RU={key:'bar'+side,name:'鐵環與鐵片（上提後對齊，掛鎖穿過兩個孔）',type:'hasp',side};
+  [-1,1].forEach(s=>{box(.008,Y2-Y1+.02,.008,M.steel,s*(HW-.015),(Y1+Y2)/2,z,g);box(.02,.03,.03,M.steel,s*(HW-.015),Y1+.02,z-sg*.012,g)});
+  for(let r=0;r<=ROWS;r++){cyl(.0045,W-.03,M.steel,0,Y2-r*RH-.006,z,g,'x')}
+  // 圓頭（上提後再往內推，卡進上方黑色孔洞）
+  const kG=new THREE.Group();kG.position.set(kx,Y2+.008,z);g.add(kG);
+  box(.006,.03,.006,M.steel,0,-.012,0,kG);
+  cyl(.013,.03,M.steel,0,0,sg*.012,kG,'z',FU);cyl(.011,.004,M.orange,0,0,sg*.028,kG,'z',FU);
+  // 鐵環：轉成側面（環面朝左右），上提後與鐵片突出部分的孔對齊
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.011,.0028,8,20),M.steel);ring.rotation.y=Math.PI/2;ring.position.set(kx+.04*sg,Y2+.012,sg*(HD+.019));g.add(ring);reg(ring,RU);
+  box(.004,.004,z*sg-(HD+.019),M.steel,kx+.04*sg,Y2+.002,sg*((HD+.019+z*sg)/2),g);
+  // 鐵片：固定在鎖孔面板，突出部分朝向鐵環，中間有孔
+  box(.04,.016,.003,M.steel,kx+.065*sg,Y2+.04,sg*(HD+.004),cart,RU);
+  box(.003,.024,.03,M.steel,kx+.046*sg,Y2+.04,sg*(HD+.019),cart,RU);
+  cyl(.0045,.005,M.hole,kx+.046*sg,Y2+.04,sg*(HD+.022),cart,'x');
+  // 掛鎖：穿過鐵環與鐵片的孔
+  const lock=new THREE.Group();lock.position.set(kx+.043*sg,Y2+.04,sg*(HD+.02));cart.add(lock);
+  const sh=new THREE.Mesh(new THREE.TorusGeometry(.009,.0025,8,16,Math.PI),M.steel);sh.rotation.y=Math.PI/2;sh.rotation.z=Math.PI;sh.position.y=-.002;sh.rotation.x=0;lock.add(sh);
+  const body=box(.012,.028,.03,M.brass,0,-.026,0,lock,RU);cyl(.006,.002,M.orange,sg*.0065,-.026,0,lock,'x');
+  sh.rotation.set(0,Math.PI/2,0);sh.position.y=-.012;
+  lock.visible=false;
+  frames[side]={g,kG,up:false,padlock:false,y:0,push:0,lock,sg};
+});
+// 下層大抽屜（前後兩面都能拉出，共用空間；掛鎖在正面右側）
+const bot=new THREE.Group();cart.add(bot);
+const BU=s=>({key:'bottom',name:'下層大抽屜（前後共用）',type:'bottom',side:s});
+[['A',1],['B',-1]].forEach(([s,sg])=>{box(W-.06,YB-Y0-.05,.014,M.blueDr,0,(Y0+YB)/2-.02,sg*(HD-.002),bot,BU(s));
+  box(W-.05,.035,.03,M.alu,0,YB-.02,sg*(HD+.006),bot,BU(s))});
+plane(.3,.12,tex((g,w,h)=>{g.fillStyle='#d8f0d2';g.fillRect(0,0,w,h);g.strokeStyle='#333';g.lineWidth=3;g.strokeRect(6,6,w-12,h-12);g.fillStyle='#111';g.font='700 34px "Noto Sans TC",sans-serif';g.textAlign='center';g.fillText('冷藏(退)藥',w/2,h*.42);g.fillText('請放置冰箱',w/2,h*.82)},300,120),0,(Y0+YB)/2-.03,HD+.006,bot,BU('A'));
+box(W-.08,.006,D-.06,M.panel,0,Y0+.02,0,bot);box(.006,YB-Y0-.08,D-.06,M.panel,-HW+.04,(Y0+YB)/2-.02,0,bot);box(.006,YB-Y0-.08,D-.06,M.panel,HW-.04,(Y0+YB)/2-.02,0,bot);
+const botS={g:bot,open:0,target:0,padlock:false};
+const HU={key:'hasp',name:'下層抽屜扣環（掛鎖位置）',type:'botlock'};
+box(.03,.03,.006,M.steel,HW-.03,.33,HD+.012,cart,HU);box(.05,.016,.004,M.steel,HW-.05,.33,HD+.017,cart,HU);
+const botLock=new THREE.Group();botLock.position.set(HW-.06,.31,HD+.022);cart.add(botLock);box(.03,.026,.012,M.brass,0,0,0,botLock,HU);cyl(.006,.002,M.orange,0,0,.007,botLock,'z');botLock.visible=false;
+
+// 冰桶
+const cooler=new THREE.Group();cooler.position.set(-.08,TRAY_TOP,.0);cart.add(cooler);
+const CU={key:'cooler',name:'冷藏藥物盒（冰桶）',type:'cooler'};
+const CWd=.28,CDp=.2,CHt=.17;
+box(CWd,.02,CDp,M.coolW,0,.01,0,cooler,CU);[[0,CDp/2-.01,CWd,.02],[0,-CDp/2+.01,CWd,.02]].forEach(([x,z,w,d])=>box(w,CHt,d,M.coolW,x,CHt/2,z,cooler,CU));[CWd/2-.01,-CWd/2+.01].forEach(x=>box(.02,CHt,CDp-.04,M.coolW,x,CHt/2,0,cooler,CU));
+[[0,CDp/2-.008,CWd+.006,.022],[0,-CDp/2+.008,CWd+.006,.022]].forEach(([x,z,w,d])=>box(w,.012,d,M.coolB,x,CHt-.004,z,cooler,CU));[CWd/2-.008,-CWd/2+.008].forEach(x=>box(.022,.012,CDp,M.coolB,x,CHt-.004,0,cooler,CU));box(CWd-.04,.004,CDp-.04,M.coolB,0,.022,0,cooler);[[0,CDp/2-.021],[0,-CDp/2+.021]].forEach(([x,z])=>box(CWd-.04,CHt-.03,.002,M.coolB,x,CHt/2+.005,z,cooler));
+plane(.2,.11,tex((g,w,h)=>{g.fillStyle='#d8f0d2';g.fillRect(0,0,w,h);g.strokeStyle='#333';g.lineWidth=3;g.strokeRect(5,5,w-10,h-10);g.fillStyle='#111';g.textAlign='center';g.font='900 40px "Times New Roman",serif';g.fillText(CART,w/2,h*.42);g.font='700 34px "Noto Sans TC",sans-serif';g.fillText('冷藏藥物盒',w/2,h*.84)},300,165),0,CHt*.45,CDp/2+.002,cooler,CU);
+const lid=new THREE.Group();lid.position.set(0,CHt,-CDp/2);cooler.add(lid);
+box(CWd+.01,.04,CDp+.01,M.coolW,0,.02,CDp/2,lid,CU);box(.04,.025,.012,M.coolW,0,-.006,CDp+.01,lid,CU);
+const coolerS={lid,open:0,target:0};
+const coldG=new THREE.Group();coldG.position.y=.024;cooler.add(coldG);
+const stickerM=new THREE.MeshStandardMaterial({roughness:.5});const sticker=new THREE.Mesh(new THREE.PlaneGeometry(.13,.06),stickerM);sticker.rotation.x=-Math.PI/2;sticker.position.set(0,.041,CDp/2);lid.add(sticker);sticker.visible=false;
+const trayItems=new THREE.Group();cart.add(trayItems);
+
+function stickerText(set,t){return{l1:`ud${CART}${today('/')} ${t}`,l2:set.ticket}}
+function applySticker(set,t){const s=stickerText(set,t),R=mulberry(set.seed);
+  stickerM.map=tex((g,w,h)=>{g.fillStyle='#fff';g.fillRect(0,0,w,h);g.fillStyle='#111';g.font='600 26px Menlo,Consolas,monospace';g.fillText(s.l1,14,32);let x=14;while(x<w-14){const bw=1+Math.floor(R()*4);if(R()>.4)g.fillRect(x,44,bw*2,56);x+=bw*2+2}g.font='600 26px Menlo,Consolas,monospace';g.fillText(s.l2,14,128)},440,145);
+  stickerM.needsUpdate=true;sticker.visible=true}
+
+function fillCart(set){const old=new Set(trayItems.children);for(let i=pickables.length-1;i>=0;i--)if(old.has(pickables[i]))pickables.splice(i,1);PARTS.tray=(PARTS.tray||[]).filter(m=>!old.has(m));binList.forEach(b=>b.bagG.clear());coldG.clear();trayItems.clear();sticker.visible=false;
+  if(!set)return;let ci=0,ti=0;
+  set.pts.forEach(p=>{p.bags.forEach(bg=>{const f=DRUGS[bg.drug].f;
+    if(bg.loc==='bin'){const b=bins[p.bed];const i=b.bagG.children.length;const m=new THREE.Mesh(new THREE.BoxGeometry(BIN_W-.035,.045,.01),M.bag);m.position.set(0,-.004,-.03-i*.04);m.rotation.x=-.2;m.castShadow=true;b.bagG.add(m);
+      const s=new THREE.Mesh(new THREE.BoxGeometry(BIN_W-.035,.007,.011),mat(f==='vial'||f==='amp'?0xd9534f:0x2c6f9e));s.position.copy(m.position);s.position.y+=.017;s.rotation.x=-.2;b.bagG.add(s)}
+    else if(bg.loc==='cold'){const m=new THREE.Mesh(new THREE.BoxGeometry(.07,.02,.05),M.bag);m.position.set(-.09+(ci%4)*.06,.012+Math.floor(ci/4)*.022,-.05+(ci%2)*.06);m.rotation.y=(ci%3-1)*.2;coldG.add(m);ci++}
+    else{const x=.13+(ti%2)*.09,z=-.17+Math.floor(ti/2)*.11;let m;
+      if(f==='bottle'){m=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.11,18),mat(0xb5772a,{transparent:true,opacity:.85}));m.position.set(x,TRAY_TOP+.055,z)}
+      else{m=new THREE.Mesh(new THREE.BoxGeometry(.075,.018,.12),mat(0xeef6fb,{transparent:true,opacity:.9}));m.position.set(x,TRAY_TOP+.01,z)}
+      reg(m,{key:'tray',name:`頂部托盤：${p.bed} 的大型藥品`,type:'tray'});trayItems.add(m);
+      const tg=plane(.05,.02,bedTex(p.bed.slice(-2)),x,TRAY_TOP+(f==='bottle'?.06:.02),z+(f==='bottle'?.026:.061),trayItems);ti++}
+  })})}
+
+/* 視角 */
+const T0=[0,.6,0];
+const VIEWS={q34:[[1.35,1.3,1.75],T0],front:[[0,.85,2.2],T0],back:[[0,.85,-2.2],T0],handle:[[2.6,.95,.2],T0],plain:[[-2.6,.95,.2],T0],top:[[0,2.6,.05],T0]};
+let camT=null;
+function fly(pos,tgt){const t0=controls.target.clone(),t1=new THREE.Vector3(...tgt),p1=new THREE.Vector3(...pos);
+  const a=new THREE.Spherical().setFromVector3(camera.position.clone().sub(t0)),b=new THREE.Spherical().setFromVector3(p1.clone().sub(t1));
+  let dth=b.theta-a.theta;while(dth>Math.PI)dth-=2*Math.PI;while(dth<-Math.PI)dth+=2*Math.PI;
+  camT={t0,t1,a,b,dth,k:0,dur:.022+.012*(1-Math.abs(dth)/Math.PI)}}
+function setView(v){fly(...VIEWS[v]);document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===v))}
+function clearPressed(){document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed','false'))}
+function focusBed(bed){const b=bins[bed];if(!b)return;const p=new THREE.Vector3();b.g.getWorldPosition(p);const sg=b.sg;
+  fly([p.x+.04,p.y+.5,p.z+sg*(.55+BIN_OPEN)],[p.x,p.y-.02,p.z+sg*(BIN_OPEN-.08)]);clearPressed()}
+function focusCooler(){fly([-.08,1.75,.7],[-.08,TRAY_TOP+.05,0]);clearPressed()}
+function focusTray(){fly([.75,1.65,1.05],[.1,TRAY_TOP,0]);clearPressed()}
+
+/* 互動 */
+let hl=[];function highlight(keys){hl=keys.flatMap(k=>PARTS[k]||[])}
+let hover=null;
+const ray=new THREE.Raycaster(),mv=new THREE.Vector2();
+function hit(e){const r=renderer.domElement.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mv,camera);const h=ray.intersectObjects(pickables,false).find(h=>h.object.visible&&(h.object.parent?.visible??true));return h?.object}
+const tip=$('#tip');
+renderer.domElement.addEventListener('pointermove',e=>{if(e.buttons)return;const o=hit(e);hover=o;if(o){const r=stage.getBoundingClientRect();tip.textContent=o.userData.name;tip.style.display='block';tip.style.left=(e.clientX-r.left)+'px';tip.style.top=(e.clientY-r.top)+'px';renderer.domElement.style.cursor='pointer'}else{tip.style.display='none';renderer.domElement.style.cursor=''}});
+renderer.domElement.addEventListener('pointerleave',()=>{tip.style.display='none';hover=null});
+let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const o=hit(e);if(o)onPick(o.userData)});
+
+const sideName=s=>s==='A'?'正面':'背面';
+function lockCount(){return(frames.A.padlock?1:0)+(frames.B.padlock?1:0)+(botS.padlock?1:0)}
+function updateLockPill(){const n=lockCount(),p=$('#lockPill');p.textContent=`上鎖 ${n} / 3`;p.className='lockpill'+(n===3?' all':'');onLockChange()}
+function onPick(ud){
+  const t=ud.type;
+  if(t==='knob'){const f=frames[ud.side];if(f.padlock){toast(`${sideName(ud.side)}已掛鎖，請先點鐵環旁的掛鎖打開`);return}
+    if(!f.up&&binList.some(b=>b.side===ud.side&&b.target>0)){binList.filter(b=>b.side===ud.side).forEach(b=>b.target=0);syncRows();toast('已先把拉出的藥盒推回')}
+    f.up=!f.up;toast(f.up?`${sideName(ud.side)}圓頭已上提，橫桿擋住藥盒。接著點鐵環掛上鎖頭`:`${sideName(ud.side)}圓頭已放下，藥盒可以拉出`);updateLockPill();return}
+  if(t==='hasp'){const f=frames[ud.side];if(!f.up){toast('圓頭要先上提，鐵環才會對上鐵片');return}f.padlock=!f.padlock;f.lock.visible=f.padlock;toast(f.padlock?`${sideName(ud.side)}鎖桿已上鎖`:`${sideName(ud.side)}掛鎖已打開`);updateLockPill();return}
+  if(t==='botlock'){if(botS.target>0){toast('先把下層抽屜推回');return}botS.padlock=!botS.padlock;botLock.visible=botS.padlock;toast(botS.padlock?'下層抽屜已上鎖':'下層抽屜掛鎖已打開');updateLockPill();return}
+  if(t==='bottom'){if(botS.padlock){toast('下層抽屜已上鎖，點正面右側的掛鎖打開');return}const dir=ud.side==='A'?1:-1;botS.target=botS.target?0:dir*.22;return}
+  if(t==='trayDrawer'){tDrS.target=tDrS.target?0:.2;return}
+  if(t==='cooler'){coolerS.target=coolerS.target?0:1;if(coolerS.target){S.seenCold=true;focusCooler();toast('冰桶已打開，冷藏藥已加入各床的核對清單')}afterLocChange();return}
+  if(t==='tray'){S.seenTray=true;focusTray();toast('已查看頂部托盤，大型藥品已加入各床的核對清單');afterLocChange();return}
+  if(t==='bin'){const b=ud.bed?bins[ud.bed]:binList.find(x=>x.side===ud.side&&!x.bed);if(frames[ud.side].up){toast(`${sideName(ud.side)}鎖桿在上方擋住藥盒，請先把圓頭放下`);highlight(['bar'+ud.side]);setTimeout(()=>highlight(tourHL),1600);return}
+    if(!ud.bed){toast('這個藥盒沒有使用');return}
+    if(b.target>0){b.target=0;syncRows();return}b.target=BIN_OPEN;syncRows();focusBed(ud.bed);openBed(ud.bed)}
+}
+
+const clock=new THREE.Clock();
+function size(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+const ro=new ResizeObserver(size);ro.observe(stage);size();
+const glow=new THREE.Color(0x2c8fd0);
+let hlMats=[],restore=[];const orig=new WeakMap();const origOf=m=>{if(!orig.has(m))orig.set(m,m.material);return orig.get(m)};
+const ease=(o,k=.14)=>{o.open+=(o.target-o.open)*k};
+renderer.setAnimationLoop(()=>{const t=clock.getElapsedTime();
+  binList.forEach(b=>{ease(b);b.g.position.z=b.sg*(HD-.004+b.open)});
+  ['A','B'].forEach(s=>{const f=frames[s];f.y+=((f.up?.028:0)-f.y)*.16;f.g.position.y=f.y;const pt=f.up&&f.y>.024?1:0;f.push+=(pt-f.push)*.18;f.kG.position.y=Y2+.008+f.push*.009;f.kG.position.z=f.sg*(HD+.03-f.push*.02)});
+  ease(botS);bot.position.z=botS.open;ease(tDrS);tDr.position.x=HW+.006+tDrS.open;
+  ease(coolerS);lid.rotation.x=-coolerS.open*1.9;
+  if(camT){camT.k=Math.min(1,camT.k+camT.dur);const k=camT.k,e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2,{a,b}=camT;
+    controls.target.lerpVectors(camT.t0,camT.t1,e);
+    const bulge=Math.sin(Math.PI*e)*Math.max(0,Math.abs(camT.dth)-.6)*.7;const sp=new THREE.Spherical(a.radius+(b.radius-a.radius)*e+bulge,a.phi+(b.phi-a.phi)*e,a.theta+camT.dth*e);
+    camera.position.setFromSpherical(sp).add(controls.target);if(k>=1)camT=null}
+  const pulse=(Math.sin(t*4)+1)/2*.55;
+  hlMats.forEach(m=>m.dispose());hlMats=[];
+  hl.forEach(m=>{const c=origOf(m).clone();c.emissive=glow.clone().multiplyScalar(pulse);m.material=c;hlMats.push(c)});
+  restore.forEach(m=>{if(!hl.includes(m)&&orig.has(m))m.material=orig.get(m)});restore=hl.slice();
+  if(hover&&!hl.includes(hover)){const c=origOf(hover).clone();c.emissive=new THREE.Color(0x1f5f8b).multiplyScalar(.35);hover.material=c;hlMats.push(c);restore.push(hover)}
+  controls.update();renderer.render(scene,camera)});
+
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
+$('#closeAll').onclick=()=>{binList.forEach(b=>b.target=0);syncRows()};
+/* 整排開關抽屜 */
+const CN=['一','二','三','四'];
+const rowBins=(side,r)=>binList.filter(b=>b.side===side).slice(r*3,r*3+3);
+['A','B'].forEach(side=>{$('#rows'+side).innerHTML=CN.map((c,r)=>`<button class="chip" data-row="${side}${r}" aria-pressed="false">第${c}排</button>`).join('')});
+function syncRows(){document.querySelectorAll('[data-row]').forEach(b=>{const bs=rowBins(b.dataset.row[0],+b.dataset.row[1]);b.setAttribute('aria-pressed',bs.every(x=>x.target>0))})}
+function toggleRow(side,r){if(frames[side].up){toast(`${sideName(side)}鎖桿在上方擋住藥盒，請先把圓頭放下`);highlight(['bar'+side]);setTimeout(()=>highlight(tourHL),1600);return}
+  const bs=rowBins(side,r),open=!bs.every(x=>x.target>0);bs.forEach(x=>x.target=open?BIN_OPEN:0);syncRows();
+  if(!open)return;
+  const p=new THREE.Vector3();bs[1].g.getWorldPosition(p);const sg=side==='A'?1:-1;
+  fly([p.x,p.y+.5,p.z+sg*(.7+BIN_OPEN)],[p.x,p.y-.02,p.z+sg*(BIN_OPEN-.08)]);clearPressed();
+  const beds=bs.map(x=>x.bed).filter(Boolean);beds.forEach(b=>S.seen[b]=true);
+  if(S.mode==='practice'||S.mode==='test'){const hit=beds.find(b=>S.set.pts.some(q=>q.bed===b));if(hit&&!S.bed)S.bed=hit;renderWork()}
+  else if(beds.length&&S.set){const n=beds.reduce((a,b)=>a+(S.set.pts.find(q=>q.bed===b)?.bags.filter(x=>x.loc==='bin').length||0),0);toast(`${sideName(side)}第${CN[r]}排已拉出，共 ${n} 袋藥`)}}
+document.querySelectorAll('[data-row]').forEach(b=>b.onclick=()=>toggleRow(b.dataset.row[0],+b.dataset.row[1]));
+
+function resetCart(){binList.forEach(b=>{b.target=0});syncRows();['A','B'].forEach(s=>{frames[s].up=false;frames[s].padlock=false;frames[s].lock.visible=false});
+  botS.target=0;botS.padlock=false;botLock.visible=false;tDrS.target=0;coolerS.target=0;updateLockPill()}
+
+/* ================= 應用狀態 ================= */
+const S={mode:'home',user:store.get('udcart.user',null),set:null,ans:{},seen:{},seenCold:false,seenTray:false,bed:null,blist:[],bagIdx:0,t0:0,timer:null,step:0,handed:false};
+let tourHL=[];
+const panel=$('#panel');
+const FOOT=`<footer class="site-footer"><p>本頁內容僅供教學練習，所有病人、醫囑與藥袋皆為虛擬資料，臨床作業請以醫囑與院內規範為準。</p><p>UD 藥車核對訓練｜中國醫藥大學附設醫院藥劑部</p><p>編製：賴苓芠、賴奕妃｜v2.4｜<time datetime="2026-12">2026.12</time> 更新</p></footer>`;
+const records=()=>store.get('udcart.records.v1',[]);
+
+function home(){S.mode='home';clearInterval(S.timer);S.t0=0;$('#timer').hidden=true;tourHL=[];highlight([]);S.set=genSet(20261207);fillCart(S.set);resetCart();
+  const u=S.user,mine=u?records().filter(r=>r.studentId===u.id).slice(-5).reverse():[];
+  panel.innerHTML=`<h1>UD 藥車核對訓練</h1><p class="lead">在 ${CART} 藥車上拉出藥盒、打開冰桶、查看頂部托盤，對照系統醫囑、藥袋標籤與袋內藥品，找出品項、數量和放錯床位三種錯誤，最後上鎖交車。</p>
+  ${u?`<div class="who"><span>${esc(u.name)}（${esc(u.role)}）｜${esc(u.id)}</span><button id="chg">更換使用者</button></div>
+  <button class="btn" data-go="tour">導覽與練習</button><button class="btn ghost" data-go="test">正式測驗（${CONFIG.beds} 床，約 10 到 20 分鐘）</button>`
+  :`<form id="login"><div class="field"><label for="uid">員工代號或學號</label><input id="uid" autocomplete="off" required placeholder="例如 P0001 或 S0001"></div><button class="btn" type="submit">登入</button></form><p class="note">登入後會自動帶出姓名與身分。名單中沒有的編號，第一次登入時請填寫一次基本資料。</p>`}
+  <p class="note">導覽會帶你認識藥車各部位，練習時每判斷一袋就會看到解析。正式測驗不會提示答案，交車後才顯示成績。</p>
+  ${mine.length?`<h3>我的近期成績</h3><table class="hist"><tr><th>日期</th><th>題組</th><th class="n">分數</th><th class="n">用時</th></tr>${mine.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.setId)}</td><td class="n">${esc(r.score)}</td><td class="n">${esc(mmss(r.seconds))}</td></tr>`).join('')}</table><p class="sample">目前成績只存在這台電腦的瀏覽器裡，之後會改送到 Google 試算表成績總表。</p>`:''}
+  ${FOOT}`;
+  $('#chg')?.addEventListener('click',()=>{S.user=null;store.set('udcart.user',null);home()});
+  panel.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>b.dataset.go==='tour'?startTour():startTest());
+  $('#login')?.addEventListener('submit',e=>{e.preventDefault();const id=$('#uid').value.trim().toUpperCase();if(!id){toast('請輸入員工代號或學號');return}
+    const r=roster().find(x=>x.id.toUpperCase()===id);if(r){login(r)}else newUser(id)});
+  setView('q34');
+}
+function login(u){S.user=u;store.set('udcart.user',u);toast(`歡迎，${u.name}`);home()}
+function newUser(id){$('#cfmBody').innerHTML=`<h2>第一次登入</h2><p class="note">名單中沒有 ${esc(id)}，請填寫一次基本資料，之後登入就會自動帶出。</p>
+  <form id="nu"><div class="field"><label for="nuName">姓名</label><input id="nuName" required autocomplete="off"></div>
+  <div class="field"><label for="nuRole">身分</label><select id="nuRole"><option>新進藥師</option><option>實習生</option><option>其他</option></select></div>
+  <div class="row2"><button class="btn ghost" type="button" id="nuNo">取消</button><button class="btn" type="submit">儲存並登入</button></div></form>`;
+  $('#cfm').classList.add('show');$('#nuName').focus();$('#nuNo').onclick=()=>$('#cfm').classList.remove('show');
+  $('#nu').onsubmit=e=>{e.preventDefault();const u={id,name:$('#nuName').value.trim(),role:$('#nuRole').value};if(!u.name)return;
+    const extra=store.get('udcart.roster.v1',[]);extra.push(u);store.set('udcart.roster.v1',extra);$('#cfm').classList.remove('show');login(u)}}
+
+/* ---------- 導覽 ---------- */
+const TOUR=[
+ {t:`認識 ${CART} UD 藥車`,x:`單一劑量（Unit Dose）調劑是藥局依每位病人當日醫囑分袋調配，再由藥車送到病房。這台車兩面都有藥盒，每面 4 排、每排 3 格：正面是 ${CART}-01 到 13，背面是 15 到 22，床號沒有 04 和 14。`,v:'q34',h:[]},
+ {t:'三個存放位置',x:'小型藥品依床號放進各自的藥盒；冷藏藥放進頂部的冷藏藥物盒（冰桶）；體積較大的藥品直接放在頂部托盤上。核對一床時，三個地方都要找齊。',v:'q34',h:['cooler','tray']},
+ {t:'藥盒與床號卡',x:'每床一個淺藍色藥盒，可以單獨拉出，前方透明夾內是淺綠色床號卡。核對的第一步就是對床號。',v:'front',h:['label']},
+ {t:'推把端與空白端',x:'推把端上方有一個可以拉出的托盤，用來放置物品，下方是推車手把。另一端是空白面板，兩端都沒有鎖頭。',v:'handle',h:['trayDrawer','handle']},
+ {t:'下層大抽屜',x:'最下層的大抽屜前後兩面都能拉出，共用同一個空間，正面貼著「冷藏(退)藥 請放置冰箱」。掛鎖位置通常在正面右側。',v:'front',h:['bottom','hasp']},
+ {t:'鎖桿怎麼上鎖',x:'點正面上方的圓頭，把它往上提再往內推，卡進黑色孔洞，下方每一根橫桿會一起上提，擋在每一排藥盒的最外側，防止滑出。這時圓頭旁的鐵環會跟鐵片突出的部分對齊，掛鎖穿過兩個孔就能鎖上。現在請點圓頭上提，再點鐵環掛上鎖。只有點圓頭才會移動鎖桿，點橫桿不會。',v:'front',h:['barA'],need:'lockA'},
+ {t:'打開鎖桿',x:'核對時要先打開：點掛鎖解開，再點圓頭放下，橫桿下降後藥盒才拉得出來。',v:'front',h:['barA'],need:'unlockA'},
+ {t:'腳輪與煞車',x:'四個腳輪都有橘色煞車踏板，停放時踩下，避免藥車滑動。',v:'handle',h:['caster']},
+ {t:'三方核對',x:'每一袋都要對照三樣東西：系統畫面上的醫囑、藥袋標籤、袋內每個藥品本身的標籤。要對的項目有：床號與姓名、藥品品項（包含含量）、數量（每次劑量 × 頻次）。冷藏藥還要確認放在冰桶。',v:'q34',h:[]},
+ {t:'三種常見錯誤',x:'品項錯誤：藥名或含量不對，常見於外觀或名稱相似藥品，例如兩種胰島素筆。數量錯誤：多一個、少一個，或沒有依頻次計算。放錯床位：別床的藥袋放進這一格。',v:'q34',h:[]},
+ {t:'上鎖與交車',x:'全部核對完後，蓋好冰桶，兩面鎖桿上提並掛鎖，下層抽屜也上鎖。接著在系統完成交車，列印貼紙貼在冰桶上，貼紙會印上車號、交車日期時間與單號。交車時段從 13:00 開始，要在 14:30 前完成。',v:'q34',h:['cooler','barA','barB','hasp']},
+ {t:'開始練習',x:`右側清單是系統上今天有藥的 ${CONFIG.beds} 床。拉出藥盒、打開冰桶、查看頂部托盤後，逐袋判斷「正確」或錯誤類型，每判斷一袋就會看到解析。`,v:'q34',h:['label']}
+];
+function startTour(){S.mode='tour';S.step=0;newSet();renderTour()}
+function renderTour(){const s=TOUR[S.step],last=S.step===TOUR.length-1;tourHL=s.h;highlight(s.h);setView(s.v);
+  const f=frames.A,blocked=(s.need==='lockA'&&!f.padlock)||(s.need==='unlockA'&&(f.padlock||f.up));
+  panel.innerHTML=`<p class="step">導覽 ${S.step+1} / ${TOUR.length}</p><div class="prog"><i style="width:${(S.step+1)/TOUR.length*100}%"></i></div>
+  <h2>${esc(s.t)}</h2><p>${esc(s.x)}</p>${blocked?'<p class="note">完成這個動作後才能進到下一步。</p>':''}
+  <div class="row2"><button class="btn ghost" id="prev"${S.step?'':' disabled'}>上一步</button><button class="btn" id="next"${blocked?' disabled':''}>${last?'進入練習':'下一步'}</button></div>
+  <button class="btn ghost" id="skip">略過導覽，直接練習</button><button class="btn ghost" id="toHome">回首頁</button>`;
+  $('#prev').onclick=()=>{S.step--;renderTour()};$('#next').onclick=()=>{last?startPractice():(S.step++,renderTour())};$('#skip').onclick=startPractice;$('#toHome').onclick=home}
+function onLockChange(){if(S.mode==='tour'&&TOUR[S.step].need)renderTour();else if(S.mode==='practice'||S.mode==='test')renderWork()}
+function afterLocChange(){if(S.mode==='practice'||S.mode==='test')renderWork()}
+function startPractice(){S.mode='practice';startClock();tourHL=[];highlight([]);['A','B'].forEach(s=>{frames[s].up=false;frames[s].padlock=false;frames[s].lock.visible=false});updateLockPill();renderWork()}
+function newSet(){S.set=genSet(Math.floor(Math.random()*1e6));S.ans={};S.seen={};S.seenCold=false;S.seenTray=false;S.bed=null;S.handed=false;fillCart(S.set);resetCart()}
+
+/* ---------- 測驗 ---------- */
+function startTest(){S.mode='test';newSet();setView('q34');tourHL=[];highlight([]);
+  startClock();renderWork()}
+function tick(){const s=elapsed(),v=toMin(CONFIG.shiftStart)+Math.floor(s/60),el=$('#timer');$('#vclk').textContent=vclock();$('#used').textContent=mmss(s);el.className='stat'+(v>=toMin(CONFIG.shiftEnd)?' over':v>=toMin(CONFIG.shiftEnd)-15?' warn':'')}
+function startClock(){S.t0=Date.now();$('#timer').hidden=false;clearInterval(S.timer);S.timer=setInterval(tick,1000);tick()}
+
+/* ---------- 工作單面板 ---------- */
+const patient=bed=>S.set.pts.find(p=>p.bed===bed);
+const visible=b=>b.loc==='bin'?S.seen[b.ownerBin]:b.loc==='cold'?S.seenCold:S.seenTray;
+function bagsOf(p){p.bags.forEach(b=>b.ownerBin=p.bed);return p.bags}
+function bedState(p){const bs=bagsOf(p),n=bs.filter(b=>S.ans[b.id]).length;return{n,t:bs.length,done:n===bs.length}}
+function readyChecks(){return[[`冰桶已蓋好`,coolerS.target===0],[`正面鎖桿上提並上鎖`,frames.A.padlock],[`背面鎖桿上提並上鎖`,frames.B.padlock],[`下層抽屜上鎖`,botS.padlock]]}
+function renderWork(){const pts=S.set.pts,doneBeds=pts.filter(p=>bedState(p).done).length,isTest=S.mode==='test',cur=S.bed?patient(S.bed):null,rc=readyChecks();
+  panel.innerHTML=`<p class="step">${isTest?'正式測驗':'練習模式'}｜題組 ${S.set.seed}</p>
+  <h2>${isTest?`核對 ${pts.length} 床`:'找出藥車裡的錯誤'}</h2>
+  <div class="prog"><i style="width:${doneBeds/pts.length*100}%"></i></div><p class="note">已完成 ${doneBeds} / ${pts.length} 床。冰桶${S.seenCold?'已查看':'尚未打開'}，頂部托盤${S.seenTray?'已查看':'尚未查看'}。</p>
+  <h3>系統畫面：今日有藥的床位</h3>
+  <ul class="beds">${pts.map(p=>{const st=bedState(p);return`<li class="${st.done?'done':''}"><button data-bed="${esc(p.bed)}" class="${p.bed===S.bed?'cur':''}"><b>${esc(p.bed)}</b>${esc(p.name)}<div class="st">${st.done?'已核對完成':st.n?`已判斷 ${st.n} / ${st.t} 袋`:'尚未核對'}</div></button></li>`}).join('')}</ul>
+  <p class="sample">病人、病歷號與醫囑皆為虛擬資料。</p>
+  ${cur?bedCard(cur):`<div class="card note">點清單中的床位可以查看這一床的藥袋分布；到藥車上拉出藥盒、打開冰桶、點頂部托盤，藥袋才會出現在清單裡。</div>`}
+  <h3>交車前檢查</h3><ul class="checks"><li class="${doneBeds===pts.length?'y':''}">全部床位核對完成（${doneBeds} / ${pts.length}）</li>${rc.map(([t,y])=>`<li class="${y?'y':''}">${t}</li>`).join('')}</ul>
+  <button class="btn" id="handover"${rc.every(r=>r[1])?'':' disabled'}>進入系統交車</button>
+  ${isTest?'':`<button class="btn ghost" id="newSet">換一組題目</button>`}
+  <button class="btn ghost" id="toHome">回首頁</button>`;
+  panel.querySelectorAll('[data-bed]').forEach(b=>b.onclick=()=>{S.bed=b.dataset.bed;renderWork();if(!isTest)focusBed(S.bed)});
+  panel.querySelectorAll('[data-bag]').forEach(b=>b.onclick=()=>{S.blist=bagsOf(cur).filter(visible);S.bagIdx=S.blist.findIndex(x=>x.id===+b.dataset.bag);openCheck()});
+  $('#toHome').onclick=()=>{if(S.mode==='test')confirmBox('離開測驗？','這次作答不會儲存。',home,'離開');else home()};
+  $('#handover').onclick=tryHandover;
+  $('#newSet')?.addEventListener('click',()=>{newSet();renderWork()});
+}
+function bedCard(p){const bs=bagsOf(p);
+  const grp=(loc,hint)=>{const list=bs.filter(b=>b.loc===loc);if(!list.length)return'';
+    const shown=list.filter(visible);
+    return`<div class="grp"><h4>${LOC[loc]}${loc==='bin'?` ${esc(p.bed)}`:''}（${shown.length?list.length+' 袋':'未查看'}）</h4>${shown.length?`<ul class="baglist">${shown.map(b=>{const a=S.ans[b.id],fb=S.mode==='practice'&&a;
+      return`<li><button data-bag="${b.id}"><span>${esc(LOC[loc])}第 ${list.indexOf(b)+1} 袋</span>${a?`<span class="tag ${fb?(a===b.err?'ok':'err'):(a==='ok'?'ok':'err')}">${esc(ERR[a])}</span>`:'<span class="tag">未判斷</span>'}</button></li>`}).join('')}</ul>`:`<p class="note" style="margin:0">${hint}</p>`}</div>`};
+  return`<div class="card"><b>${esc(p.bed)}　${esc(p.name)}</b>
+   ${grp('bin',`請到藥車上拉出 ${esc(p.bed)} 的藥盒。${S.mode==='practice'?`這一床在${A_BEDS.includes(p.bed)?'正面':'背面'}。`:''}`)}${grp('cold','請點頂部的冰桶打開。')}${grp('tray','請點頂部托盤查看大型藥品。')}</div>`}
+function openBed(bed){S.bed=bed;S.seen[bed]=true;if(S.mode==='practice'||S.mode==='test')renderWork();
+  else{const p=S.set&&patient(bed);toast(p?`${bed} 的藥盒內有 ${p.bags.filter(b=>b.loc==='bin').length} 袋藥`:`${bed} 今天沒有藥`)}}
+
+/* ---------- 核對視窗 ---------- */
+const ICON={
+ tab:c=>`<svg viewBox="0 0 90 64"><rect x="8" y="4" width="74" height="56" rx="6" fill="#d7dce1" stroke="#9aa3ab"/><rect x="14" y="10" width="62" height="44" rx="4" fill="#e9edf0"/><ellipse cx="45" cy="32" rx="17" ry="13" fill="${c}" stroke="#9aa"/><line x1="30" y1="32" x2="60" y2="32" stroke="#bbb"/></svg>`,
+ pack:c=>`<svg viewBox="0 0 90 64"><path d="M10 10 l5 -6 l5 6 l5 -6 l5 6 l5 -6 l5 6 l5 -6 l5 6 l5 -6 l5 6 l5 -6 l5 6 l5 -6 l5 6 V58 H10Z" fill="#fff" stroke="#9aa3ab"/><rect x="16" y="18" width="58" height="12" fill="#e3eef6"/><circle cx="45" cy="44" r="7" fill="${c}" stroke="#aaa"/></svg>`,
+ vial:c=>`<svg viewBox="0 0 90 64"><rect x="33" y="2" width="24" height="10" rx="2" fill="${c}"/><rect x="36" y="12" width="18" height="6" fill="#c9ced3"/><rect x="28" y="18" width="34" height="44" rx="6" fill="#eef4f8" stroke="#9aa3ab"/><rect x="28" y="30" width="34" height="18" fill="#fff" stroke="${c}"/></svg>`,
+ amp:c=>`<svg viewBox="0 0 90 64"><path d="M41 2 h8 v10 q-2 4 0 8 q8 4 8 12 v26 q0 4 -4 4 h-16 q-4 0 -4 -4 v-26 q0 -8 8 -12 q2 -4 0 -8z" fill="#fbf3dd" stroke="#b49a55"/><rect x="33" y="36" width="24" height="12" fill="#fff" stroke="${c}"/><line x1="40" y1="14" x2="50" y2="14" stroke="${c}" stroke-width="2"/></svg>`,
+ pen:c=>`<svg viewBox="0 0 90 64"><rect x="6" y="26" width="58" height="14" rx="5" fill="#f2f2f2" stroke="#999"/><rect x="40" y="26" width="24" height="14" fill="${c}"/><rect x="64" y="28" width="16" height="10" rx="3" fill="${c}"/><rect x="14" y="29" width="18" height="8" fill="#dfe9f2"/></svg>`,
+ ivbag:c=>`<svg viewBox="0 0 90 64"><rect x="22" y="4" width="46" height="50" rx="6" fill="#eef6fb" stroke="#9ab"/><rect x="28" y="14" width="34" height="16" fill="#fff" stroke="${c}"/><rect x="42" y="54" width="6" height="8" fill="#9ab"/></svg>`,
+ bottle:c=>`<svg viewBox="0 0 90 64"><rect x="38" y="2" width="14" height="8" fill="#555"/><path d="M36 10 h18 v6 q8 4 8 12 v30 q0 4 -4 4 h-26 q-4 0 -4 -4 v-30 q0 -8 8 -12z" fill="${c}" opacity=".8"/><rect x="30" y="30" width="30" height="16" fill="#fff"/></svg>`};
+function openCheck(){const p=patient(S.bed),bags=S.blist,b=bags[S.bagIdx],a=S.ans[b.id],pr=S.mode==='practice';
+  const d=DRUGS[b.drug],u=unitOf(b.drug),units=b.items.flatMap(it=>Array.from({length:it.n},()=>it.drug));
+  $('#chkBody').innerHTML=`<div class="dh"><h2 id="chkTitle">${esc(p.bed)}｜${esc(LOC[b.loc])}｜第 ${S.bagIdx+1} / ${bags.length} 袋</h2><button class="x" id="chkX" aria-label="關閉">×</button></div>
+  <div class="three">
+   <div class="col"><h3>① 系統畫面</h3><div class="his"><div class="his-h"><span>UD 給藥系統｜${CART}</span><span>${esc(today('/'))}</span></div>
+    <div class="his-p"><b>${esc(p.bed)}</b><b>${esc(p.name)}</b><span>${esc(p.sex)} ${esc(p.age)} 歲</span><span>病歷號 ${esc(p.chart)}</span></div>
+    <div class="scroll"><table><tr><th>藥品</th><th>劑量</th><th>途徑</th><th>頻次</th><th>數量</th></tr>${p.orders.map(o=>`<tr><td>${esc(dname(o.drug))}${DRUGS[o.drug].cold?'<span class="mk cold">冷藏</span>':DRUGS[o.drug].big?'<span class="mk big">大型</span>':''}</td><td>${esc(doseTxt(o))}</td><td>${esc(o.route)}</td><td>${esc(o.freq)}</td><td class="n">${o.qty}</td></tr>`).join('')}</table></div></div>
+    <p class="sample">虛擬病人與醫囑</p></div>
+   <div class="col"><h3>② 藥袋標籤</h3><div class="bag"><div class="bag-in"><div class="bag-t"><span>藥劑部｜單一劑量藥袋</span><span>${esc(today())}</span></div>
+    <div class="bag-bed">${esc(b.owner.bed)}</div><div><b>${esc(b.owner.name)}</b>　病歷號 ${esc(b.owner.chart)}</div>
+    <div class="bag-drug">${esc(dname(b.drug))}${d.cold?'<span class="coldtag">冷藏</span>':''}</div>
+    <dl><dt>用法</dt><dd>每次 ${esc(b.dtxt||b.dose+' '+u)}　${esc(ROUTE[b.route])}　${esc(b.freq)}（${esc(FREQ[b.freq][1])}）</dd><dt>數量</dt><dd><b>${b.qty} ${esc(u)}</b></dd><dt>劑型</dt><dd>${esc(FORM[d.f].n)}</dd></dl></div></div></div>
+   <div class="col"><h3>③ 袋內藥品（共 ${units.length} 個）</h3><div class="items">${units.map(k=>{const x=DRUGS[k];return`<div class="unit">${ICON[x.f](x.c)}<div class="nm">${esc(x.n)}</div><div class="sg">${esc(x.s)}</div></div>`}).join('')}</div></div>
+  </div>
+  <div class="judge"><h3 style="margin-top:0">你的判斷</h3><div class="opts">${Object.entries(ERR).map(([k,v])=>`<button class="opt${k==='ok'?' okb':''}" data-a="${k}" aria-pressed="${a===k}">${v}</button>`).join('')}</div>
+   ${pr&&a?`<div class="fb ${a===b.err?'good':'bad'}">${a===b.err?'判斷正確':'再看一次：答案是「'+esc(ERR[b.err])+'」'}<span>${esc(b.why)}</span></div>`:''}
+   <div class="nav"><span class="sp">${bags.filter(x=>S.ans[x.id]).length} / ${bags.length} 袋已判斷</span><button id="bPrev"${S.bagIdx?'':' disabled'}>上一袋</button><button id="bNext">${S.bagIdx<bags.length-1?'下一袋':'完成'}</button></div></div>`;
+  $('#chk').classList.add('show');
+  $('#chkX').onclick=closeCheck;
+  $('#chkBody').querySelectorAll('[data-a]').forEach(x=>x.onclick=()=>{S.ans[b.id]=x.dataset.a;openCheck();renderWork()});
+  $('#bPrev').onclick=()=>{S.bagIdx--;openCheck()};
+  $('#bNext').onclick=()=>{if(S.bagIdx<bags.length-1){S.bagIdx++;openCheck()}else closeCheck()};
+  $('#bNext').focus()}
+function closeCheck(){$('#chk').classList.remove('show');renderWork()}
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;for(const id of ['cfm','hand','chk']){if($('#'+id).classList.contains('show')){id==='chk'?closeCheck():$('#'+id).classList.remove('show');break}}});
+
+/* ---------- 交車與成績 ---------- */
+function confirmBox(t,m,ok,okTxt='確定'){$('#cfmBody').innerHTML=`<h2>${esc(t)}</h2><p>${esc(m)}</p><div class="row2"><button class="btn ghost" id="cNo">取消</button><button class="btn warn" id="cYes">${esc(okTxt)}</button></div>`;
+  $('#cfm').classList.add('show');$('#cNo').onclick=()=>$('#cfm').classList.remove('show');$('#cYes').onclick=()=>{$('#cfm').classList.remove('show');ok()};$('#cNo').focus()}
+function tryHandover(){const all=S.set.pts.flatMap(bagsOf),left=all.filter(b=>!S.ans[b.id]).length;
+  left?confirmBox('還有藥袋沒有判斷',`尚有 ${left} 袋未判斷${S.mode==='test'?'，未判斷的會算錯':''}。確定要交車嗎？`,openHandover,'仍要交車'):openHandover()}
+function barcode(seed){const R=mulberry(seed);let x=0,s='';while(x<216){const w=1+Math.floor(R()*3);if(R()>.4)s+=`<rect x="${x}" y="0" width="${w}" height="34"/>`;x+=w+1}return`<svg viewBox="0 0 220 34" fill="#111" aria-hidden="true">${s}</svg>`}
+function openHandover(){const set=S.set,all=set.pts.flatMap(bagsOf),cnt=l=>all.filter(b=>b.loc===l).length,u=S.user||{id:'',name:'訪客'},t=vclock(),late=toMin(t)>toMin(CONFIG.shiftEnd);
+  $('#handBody').innerHTML=`<div class="dh"><h2 id="handTitle">UD 交車作業｜${CART}</h2><button class="x" id="hX" aria-label="關閉">×</button></div>
+  <div style="padding:18px 20px"><div class="his"><div class="his-h"><span>UD 給藥系統｜交車確認</span><span>${esc(today('/'))} ${esc(t)}</span></div>
+   <div class="his-body"><dl class="kv"><dt>車號</dt><dd>${CART}</dd><dt>交車日期</dt><dd>${esc(today('/'))}</dd><dt>開始核對</dt><dd>${esc(CONFIG.shiftStart)}</dd><dt>交車時間</dt><dd>${esc(t)}${late?'（已超過 '+esc(CONFIG.shiftEnd)+'）':''}</dd><dt>核對用時</dt><dd>${esc(mmss(elapsed()))}</dd><dt>床數</dt><dd>${set.pts.length} 床</dd>
+   <dt>藥盒藥袋</dt><dd>${cnt('bin')} 袋</dd><dt>冰桶冷藏藥</dt><dd>${cnt('cold')} 袋</dd><dt>頂部托盤大型藥品</dt><dd>${cnt('tray')} 件</dd><dt>核對者</dt><dd>${esc(u.name)}（${esc(u.id)}）</dd><dt>交車單號</dt><dd>${esc(set.ticket)}</dd></dl></div></div>
+   <p class="sample">模擬時鐘從 ${esc(CONFIG.shiftStart)} 開始隨實際時間前進，交車需在 ${esc(CONFIG.shiftEnd)} 前完成；日期為練習當天。</p>
+   <h3>冰桶貼紙</h3><div id="stk"><p class="note">按「列印貼紙」後，貼紙會印上列印當下的模擬時間，並貼到冰桶蓋上。</p></div>
+   <div class="row2" style="margin-top:8px"><button class="btn ghost" id="hPrint">列印貼紙</button><button class="btn" id="hDone" disabled>${S.mode==='test'?'完成交車並看成績':'完成交車'}</button></div></div>`;
+  $('#hand').classList.add('show');$('#hX').onclick=()=>$('#hand').classList.remove('show');
+  $('#hPrint').onclick=()=>{S.printTime=vclock();const st=stickerText(set,S.printTime);$('#stk').innerHTML=`<div class="sticker">${esc(st.l1)}${barcode(set.seed)}${esc(st.l2)}</div>`;applySticker(set,S.printTime);fly([-.08,1.25,.45],[-.08,TRAY_TOP+.17,0]);clearPressed();$('#hDone').disabled=false;$('#hPrint').disabled=true};
+  $('#hDone').onclick=()=>{$('#hand').classList.remove('show');S.handed=true;if(S.mode==='test')submit();else{clearInterval(S.timer);toast(`交車完成（${S.printTime}），貼紙已貼在冰桶上`);renderWork()}}}
+function submit(){clearInterval(S.timer);const sec=Math.floor((Date.now()-S.t0)/1000);
+  const rowsD=S.set.pts.flatMap(p=>bagsOf(p).map(b=>({p,b,a:S.ans[b.id]||null})));
+  const correct=rowsD.filter(r=>r.a===r.b.err).length,errs=rowsD.filter(r=>r.b.err!=='ok'),found=errs.filter(r=>r.a===r.b.err).length,fa=rowsD.filter(r=>r.b.err==='ok'&&r.a&&r.a!=='ok').length;
+  const okRows=rowsD.filter(r=>r.b.err==='ok'),okRight=okRows.filter(r=>r.a==='ok').length,score=Math.round((3*found+okRight)/(3*errs.length+okRows.length)*100);
+  const u=S.user||{};
+  const rec={studentId:u.id,name:u.name,role:u.role,game:'ud-cart',level:'正式測驗',setId:S.set.seed,score,correct,total:rowsD.length,errorsFound:found,errorsTotal:errs.length,falseAlarms:fa,seconds:sec,date:today(),handoverTime:S.printTime||'',timestamp:new Date().toISOString(),ticket:S.set.ticket,
+    details:rowsD.map(r=>({bed:r.p.bed,loc:r.b.loc,drug:dname(r.b.drug),answer:r.a,key:r.b.err}))};
+  const all=records();all.push(rec);store.set('udcart.records.v1',all);
+  const wrong=rowsD.filter(r=>r.a!==r.b.err);
+  $('#resBody').innerHTML=`<div class="dh"><h2 id="resTitle">測驗結果</h2><button class="x" id="resX" aria-label="關閉">×</button></div><div class="res">
+   <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-end"><div><div class="big">${score}</div><div class="note">分（${correct} / ${rowsD.length} 袋判斷正確，錯誤藥袋以 3 倍計分）</div></div>
+   <dl class="kv" style="min-width:240px"><dt>抓到的錯誤</dt><dd>${found} / ${errs.length}</dd><dt>誤判正確藥袋為錯誤</dt><dd>${fa} 袋</dd><dt>核對用時</dt><dd>${mmss(sec)}</dd><dt>交車時間</dt><dd>${esc(S.printTime||'')}</dd><dt>題組</dt><dd>${S.set.seed}</dd></dl></div>
+   <h3>${wrong.length?'需要再看一次的藥袋':'全部判斷正確，做得很好'}</h3>
+   ${wrong.length?`<table class="det stack"><thead><tr><th>床位</th><th>位置</th><th>藥袋標示</th><th>你的判斷</th><th>正確答案</th><th>解析</th></tr></thead><tbody>${wrong.map(r=>`<tr><td data-l="床位">${esc(r.p.bed)}</td><td data-l="位置">${esc(LOC[r.b.loc])}</td><td data-l="藥袋標示">${esc(dname(r.b.drug))}</td><td data-l="你的判斷" class="w">${esc(r.a?ERR[r.a]:'未判斷')}</td><td data-l="正確答案" class="r">${esc(ERR[r.b.err])}</td><td data-l="解析">${esc(r.b.why)}</td></tr>`).join('')}</tbody></table>`:''}
+   <div class="row2" style="margin-top:14px"><button class="btn ghost" id="rHome">回首頁</button><button class="btn" id="rAgain">再測一次</button></div>
+   <p class="sample">成績已存在這台電腦的瀏覽器。接上 Google 試算表後會同步送到成績總表。</p></div>`;
+  $('#res').classList.add('show');const cl=()=>$('#res').classList.remove('show');
+  $('#resX').onclick=()=>{cl();home()};$('#rHome').onclick=()=>{cl();home()};$('#rAgain').onclick=()=>{cl();startTest()};
+  S.mode='done';$('#timer').hidden=true;
+}
+
+home();
+window.__ud={fly,S,onPick,frames,bins,coolerS,botS,binList,openHandover};
+}
+</script>
+</body>
+</html>
