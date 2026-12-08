@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>成績後台｜藥劑部教學遊戲成績總覽</title>
+<meta name="author" content="賴苓芠、賴奕妃（中國醫藥大學附設醫院藥劑部）">
+<meta name="description" content="藥劑部教學遊戲的成績後台：老師依權限查看各遊戲、各班級的學員表現，管理者設定成績權限。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  /* 與入口網站 index.html 相同的色彩與字體 */
+  :root {
+    --brand: #0e5e63; --brand-2: #157a78; --brand-soft: #e3efed; --accent: #c8742a; --accent-soft: #f8ebdd;
+    --bg: #f4f2ec; --paper: #ffffff; --ink: #1f2a2c; --muted: #5f6d6e; --line: #e2ddd2;
+    --danger: #b3412f; --ok: #2f7d4f; --radius: 14px;
+    --shadow: 0 1px 2px rgba(31,42,44,.06), 0 6px 18px rgba(31,42,44,.06);
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  [hidden], .hidden { display: none !important; }
+  body { margin: 0; font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; font-size: 15px; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  .demo-bar { background: var(--accent); color: #fff; text-align: center; font-size: 13px; padding: 6px 12px; }
+  header { background: var(--brand); color: #fff; position: sticky; top: 0; z-index: 20; }
+  .bar { max-width: 1240px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .logo { width: 40px; height: 40px; border-radius: 10px; background: #fff; color: var(--brand); display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+  .brand-text small { display: block; font-size: 12px; opacity: .8; }
+  .brand-text strong { font-size: 18px; }
+  .spacer { flex: 1; }
+  .who { font-size: 14px; }
+  .btn { border: 1px solid var(--brand); background: var(--brand); color: #fff; border-radius: 10px; padding: 8px 14px; min-height: 40px; cursor: pointer; font-size: 14px; white-space: nowrap; }
+  .btn:hover { background: var(--brand-2); }
+  .btn.ghost { background: transparent; color: var(--brand); }
+  .btn.light { background: transparent; border-color: rgba(255,255,255,.55); color: #fff; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 20px 40px; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 6px; }
+  h2 { font-size: 20px; margin: 0 0 10px; }
+  .lead { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; }
+  .note { font-size: 13px; color: var(--muted); }
+  .field { display: grid; gap: 4px; margin-bottom: 12px; }
+  .field label { font-size: 14px; font-weight: 500; }
+  .field input, .field select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; min-height: 44px; font-size: 16px; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 50; max-width: 90vw; }
+  .ov { position: fixed; inset: 0; background: rgba(20,30,32,.5); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 40; }
+  .ov.show { display: flex; }
+  .dlg { background: #fff; border-radius: 16px; width: min(760px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+  .dlg.sm { width: min(440px, 100%); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="demoBar" class="demo-bar hidden">展示模式：資料只存在這個瀏覽器分頁，重新整理就會還原。帳號 admin（管理者）、teacher（老師，只開藥車與進階 115-1）、intern（實習生），密碼都是 demo1234。</div>
+<header><div class="bar">
+  <div class="logo" aria-hidden="true">藥</div>
+  <div class="brand-text"><small>藥劑部教學入口網站</small><strong>成績後台</strong></div>
+  <div class="spacer"></div>
+  <span class="who" id="who"></span>
+  <button class="btn light hidden" id="chpw">修改密碼</button>
+  <button class="btn light hidden" id="logout">登出</button>
+</div></header>
+
+<style>
+  .layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+  .games { display: grid; gap: 8px; }
+  .game { text-align: left; width: 100%; border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 12px 14px; cursor: pointer; min-height: 56px; }
+  .game b { display: block; font-size: 15px; }
+  .game span { font-size: 12px; color: var(--muted); }
+  .game.cur { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); background: var(--brand-soft); }
+  .game.locked { background: #f1efe9; color: #9a9f9f; cursor: not-allowed; border-style: dashed; }
+  .game.locked b { color: #9a9f9f; }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 16px; }
+  .filters .field { margin: 0; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+  @media (max-width: 600px) { .kpis { grid-template-columns: 1fr 1fr; } }
+  .kpi { background: var(--brand-soft); border-radius: 12px; padding: 12px 14px; }
+  .kpi b { display: block; font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--brand); }
+  .kpi span { font-size: 13px; color: var(--muted); }
+  .tabs { display: flex; gap: 6px; margin: 4px 0 12px; flex-wrap: wrap; }
+  .tab { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; min-height: 38px; cursor: pointer; font-size: 14px; }
+  .tab[aria-selected=true] { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-size: 13px; color: var(--muted); font-weight: 500; background: #faf9f5; position: sticky; top: 0; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { font-size: 12px; border-radius: 999px; padding: 2px 8px; background: var(--brand-soft); color: var(--brand); }
+  .pill.p { background: var(--accent-soft); color: var(--accent); }
+  .linkbtn { border: 0; background: none; color: var(--brand); text-decoration: underline; cursor: pointer; padding: 4px; min-height: 32px; }
+  .empty { padding: 30px; text-align: center; color: var(--muted); }
+  .perm { display: grid; gap: 12px; }
+  .perm .who2 { font-weight: 700; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .chips label { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 13px; cursor: pointer; background: #fff; }
+  .site-footer { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.7; color: var(--muted); }
+  .site-footer p { margin: 0; }
+</style>
+<main id="app"><div class="empty">載入中…</div></main>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true"><div class="dlg" id="dlg"></div></div>
+<div id="toast" class="hidden" role="status"></div>
+
+<script>
+/* ===== 設定 =====
+ * API_URL 留空白 = 展示模式（需要同資料夾的 demo-backend.js）
+ * 正式使用：填入入口網站後台（Apps Script）的網址，結尾是 /exec，與 index.html 的 API_URL 相同
+ */
+const CONFIG = {
+  API_URL: 'https://script.google.com/macros/s/AKfycbz3c5hROElYEV6EXKu-TM3U_DSb-3-rdLWmJzrvnrlCyAbC1uYkDJJdclUmrOLgQ_8VHw/exec'
+};
+const DEMO = !CONFIG.API_URL;
+const state = { token: null, user: null, games: [], staff: false, permClasses: [], game: null, data: null, tab: 'students', filter: { className: '', mode: '測驗', from: '', to: '' }, admin: null };
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ALL = '全部';
+const LOC = { bin: '藥盒', cold: '冰桶', tray: '頂部托盤' };
+const ERR = { ok: '正確', item: '品項錯誤', qty: '數量錯誤', bed: '放錯床位' };
+const mmss = (s) => { s = Number(s) || 0; return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+
+function store(key, val) {
+  try {
+    if (val === undefined) return sessionStorage.getItem(key);
+    if (val === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, val);
+  } catch (e) { return null; }
+}
+let toastTimer;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 2800); }
+function dialog(html) { $('#dlg').innerHTML = html; $('#ov').classList.add('show'); }
+function closeDialog() { $('#ov').classList.remove('show'); }
+$('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeDialog(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDialog(); });
+
+/* ===== 與後端溝通（與入口網站相同的格式）===== */
+async function api(action, data = {}) {
+  const body = Object.assign({ action, token: state.token }, data);
+  let res;
+  if (DEMO) {
+    await new Promise((r) => setTimeout(r, 100));
+    res = JSON.parse(window.DemoGAS.doPost({ postData: { contents: JSON.stringify(body) } }).getContent());
+  } else {
+    const r = await fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    res = await r.json();
+  }
+  if (!res.ok) {
+    if (res.error === 'SESSION_EXPIRED') { logoutLocal('登入已逾時，請重新登入'); throw new Error('登入已逾時'); }
+    throw new Error(res.error || '發生錯誤');
+  }
+  return res;
+}
+
+/* ===== 登入 ===== */
+function renderLogin(msg) {
+  $('#who').textContent = ''; $('#logout').classList.add('hidden'); $('#chpw').classList.add('hidden');
+  $('#app').innerHTML = `<div class="card" style="max-width:420px;margin:30px auto">
+    <h1 style="font-size:26px">成績後台</h1><p class="lead">使用藥劑部教學入口網站的帳號登入。</p>
+    <form id="lf"><div class="field"><label for="acc">帳號</label><input id="acc" autocomplete="username" required></div>
+    <div class="field"><label for="pw">密碼</label><input id="pw" type="password" autocomplete="current-password" required></div>
+    <button class="btn" style="width:100%;min-height:46px" id="lgo">登入</button></form>
+    ${msg ? `<p class="note" style="color:var(--danger)">${esc(msg)}</p>` : ''}
+    ${footer()}</div>`;
+  $('#lf').onsubmit = async (e) => {
+    e.preventDefault(); const b = $('#lgo'); b.disabled = true; b.textContent = '登入中…';
+    try {
+      const res = await api('login', { account: $('#acc').value.trim(), password: $('#pw').value });
+      state.token = res.token; state.user = res.user; store('token', res.token);
+      state.usingDefault = !!res.user.mustChange; if (res.user.forceChange) changePw(true); else start();
+    } catch (err) { toast(err.message); b.disabled = false; b.textContent = '登入'; }
+  };
+}
+function changePw(force) {
+  dialog(`<h2>${force ? '請先修改密碼' : '修改密碼'}</h2><p class="note">${force ? '老師與管理者帳號第一次登入必須換掉預設密碼，' : ''}新密碼至少 8 個字元。${force ? '' : '不想修改可以直接按取消。'}</p>
+    <form id="cp"><div class="field"><label for="o">目前的密碼</label><input id="o" type="password" required></div>
+    <div class="field"><label for="n1">新密碼</label><input id="n1" type="password" minlength="8" required></div>
+    <div class="field"><label for="n2">再輸入一次新密碼</label><input id="n2" type="password" minlength="8" required></div>
+    <div class="row2"><button type="button" class="btn ghost" id="cpx">取消</button><button class="btn">儲存</button></div></form>`);
+  $('#cpx').onclick = force ? () => { closeDialog(); logoutLocal(); } : closeDialog;
+  $('#cp').onsubmit = async (e) => {
+    e.preventDefault(); if ($('#n1').value !== $('#n2').value) { toast('兩次輸入的新密碼不一樣'); return; }
+    try { await api('changePassword', { oldPassword: $('#o').value, newPassword: $('#n1').value }); closeDialog(); state.usingDefault = false; toast('密碼已更新'); start(); } catch (err) { toast(err.message); }
+  };
+}
+function logoutLocal(msg) { state.token = null; state.user = null; store('token', null); closeDialog(); renderLogin(msg); }
+$('#chpw').onclick = () => changePw(false);
+$('#logout').onclick = async () => { try { await api('logout'); } catch (e) { /* 忽略 */ } logoutLocal(); };
+
+/* ===== 主畫面 ===== */
+async function start() {
+  const u = state.user;
+  $('#who').textContent = `${u.name}（${(u.roles || []).join('、')}）`; $('#logout').classList.remove('hidden'); $('#chpw').classList.remove('hidden');
+  if (state.usingDefault) toast('你目前使用預設密碼，可以從右上角「修改密碼」自行更換');
+  try {
+    const g = await api('score.games');
+    state.games = g.games; state.staff = g.staff; state.permClasses = g.classes || [];
+  } catch (err) { $('#app').innerHTML = `<div class="card empty">${esc(err.message)}</div>`; return; }
+  if (!state.staff) return renderNoAccess();
+  if ((u.roles || []).indexOf('管理者') >= 0) { try { state.admin = await api('score.adminData'); } catch (e) { state.admin = null; } }
+  const first = state.games.find((x) => x.canView);
+  state.game = first ? first.id : null;
+  renderMain(); if (state.game) loadGame();
+}
+
+async function renderNoAccess() {
+  $('#app').innerHTML = `<div class="card" style="max-width:640px;margin:20px auto">
+    <h2>沒有成績後台的權限</h2><p class="note">成績後台只開放給老師與管理者。如果你是老師，請洽管理者開啟權限。下面是你自己的作答紀錄。</p>
+    <div id="mineBox" class="empty">載入中…</div>${footer()}</div>`;
+  try {
+    const r = await api('score.mine');
+    const name = (id) => (state.games.find((g) => g.id === id) || {}).name || id;
+    $('#mineBox').outerHTML = r.records.length ? `<div class="scroll"><table><thead><tr><th>時間</th><th>遊戲</th><th>模式</th><th class="n">分數</th><th class="n">用時</th></tr></thead><tbody>
+      ${r.records.slice().reverse().map((s) => `<tr><td>${esc(s.time)}</td><td>${esc(name(s.game))}</td><td>${pill(s.mode)}</td><td class="n">${esc(s.score)}</td><td class="n">${mmss(s.seconds)}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty">目前還沒有作答紀錄。</div>';
+  } catch (err) { $('#mineBox').textContent = err.message; }
+}
+
+const pill = (m) => `<span class="pill${m === '練習' ? ' p' : ''}">${esc(m)}</span>`;
+
+function classOptions() {
+  if (state.permClasses.indexOf(ALL) < 0) return state.permClasses;
+  if (state.admin && state.admin.classes) return state.admin.classes;
+  const seen = new Set(); ((state.data && state.data.records) || []).forEach((r) => r.className && seen.add(r.className)); return [...seen];
+}
+
+function renderMain() {
+  const isAdmin = !!state.admin;
+  $('#app').innerHTML = `<h1>成績後台</h1><p class="lead">依權限查看各遊戲、各班級的學員表現。灰色的遊戲代表目前沒有查看權限，需要時請洽管理者開啟。</p>
+  <div class="layout">
+    <aside><div class="games" role="list">${state.games.map((g) => g.canView
+      ? `<button class="game${g.id === state.game ? ' cur' : ''}" data-g="${esc(g.id)}" role="listitem"><b>${esc(g.name)}</b><span>${esc(g.status || '')}</span></button>`
+      : `<button class="game locked" data-locked="${esc(g.name)}" role="listitem" aria-disabled="true"><b>${esc(g.name)}</b><span>沒有權限，需向管理者申請</span></button>`).join('')}</div>
+      ${isAdmin ? '<button class="btn ghost" style="width:100%;margin-top:12px" id="permBtn">設定成績權限</button>' : ''}
+    </aside>
+    <section id="pane">${state.game ? '<div class="card empty">載入中…</div>' : '<div class="card empty">目前沒有可以查看的遊戲。</div>'}</section>
+  </div>${footer()}`;
+  document.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { state.game = b.dataset.g; state.filter.className = ''; renderMain(); loadGame(); });
+  document.querySelectorAll('[data-locked]').forEach((b) => b.onclick = () => dialog(`<h2>沒有權限</h2><p>你目前沒有「${esc(b.dataset.locked)}」的成績查看權限。需要的話請洽管理者在成績後台幫你開啟。</p><div class="row2"><span></span><button class="btn" onclick="closeDialog()">知道了</button></div>`));
+  if ($('#permBtn')) $('#permBtn').onclick = renderPerms;
+}
+
+async function loadGame() {
+  const f = state.filter;
+  try {
+    state.data = await api('score.query', { game: state.game, className: f.className, from: f.from, to: f.to });
+  } catch (err) { $('#pane').innerHTML = `<div class="card empty">${esc(err.message)}</div>`; return; }
+  renderPane();
+}
+
+function renderPane() {
+  const f = state.filter, d = state.data, game = state.games.find((g) => g.id === state.game);
+  const recs = d.records.filter((r) => !f.mode || r.mode === f.mode);
+  const tests = d.records.filter((r) => r.mode === '測驗' && r.score !== '');
+  const avg = tests.length ? Math.round(tests.reduce((a, r) => a + Number(r.score), 0) / tests.length) : '';
+  const best = tests.length ? Math.max(...tests.map((r) => Number(r.score))) : '';
+  const classes = classOptions();
+  $('#pane').innerHTML = `<div class="card">
+    <h2>${esc(game ? game.name : state.game)}</h2>
+    <div class="filters">
+      <div class="field"><label for="fc">班級</label><select id="fc"><option value="">${state.permClasses.indexOf(ALL) >= 0 ? '全部班級' : '我可看的全部班級'}</option>${classes.map((c) => `<option${c === f.className ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <div class="field"><label for="fm">模式</label><select id="fm"><option value="">全部</option><option${f.mode === '測驗' ? ' selected' : ''}>測驗</option><option${f.mode === '練習' ? ' selected' : ''}>練習</option></select></div>
+      <div class="field"><label for="ff">開始日</label><input id="ff" type="date" value="${esc(f.from)}"></div>
+      <div class="field"><label for="ft">結束日</label><input id="ft" type="date" value="${esc(f.to)}"></div>
+      <button class="btn" id="fgo">套用</button>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><b>${d.students.length}</b><span>作答學員</span></div>
+      <div class="kpi"><b>${tests.length}</b><span>測驗次數</span></div>
+      <div class="kpi"><b>${avg === '' ? '－' : avg}</b><span>測驗平均分數</span></div>
+      <div class="kpi"><b>${best === '' ? '－' : best}</b><span>測驗最高分</span></div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-t="students" aria-selected="${state.tab === 'students'}">學員總覽</button>
+      <button class="tab" role="tab" data-t="records" aria-selected="${state.tab === 'records'}">作答明細</button>
+      <span style="flex:1"></span><button class="btn ghost" id="csv">下載 CSV</button>
+    </div>
+    <div class="scroll" id="tbl">${state.tab === 'students' ? studentsTable(d.students) : recordsTable(recs)}</div>
+  </div>`;
+  $('#fgo').onclick = () => { f.className = $('#fc').value; f.mode = $('#fm').value; f.from = $('#ff').value; f.to = $('#ft').value; loadGame(); };
+  document.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { state.tab = b.dataset.t; renderPane(); });
+  document.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => showDetail(b.dataset.id));
+  $('#csv').onclick = () => downloadCsv(state.tab === 'students' ? d.students : recs);
+}
+
+function studentsTable(list) {
+  if (!list.length) return '<div class="empty">這個範圍內還沒有作答紀錄。</div>';
+  list = list.slice().sort((a, b) => String(b.lastTime).localeCompare(String(a.lastTime)));
+  return `<table><thead><tr><th>帳號</th><th>姓名</th><th>班級</th><th class="n">練習次數</th><th class="n">測驗次數</th><th class="n">最高分</th><th class="n">最近一次測驗</th><th>最後作答</th></tr></thead><tbody>
+    ${list.map((s) => `<tr><td>${esc(s.account)}</td><td>${esc(s.name)}</td><td>${esc(s.className)}</td><td class="n">${s.practice}</td><td class="n">${s.tests}</td><td class="n">${esc(s.best === '' ? '－' : s.best)}</td><td class="n">${esc(s.latest === '' ? '－' : s.latest)}</td><td>${esc(s.lastTime)}</td></tr>`).join('')}</tbody></table>`;
+}
+function recordsTable(list) {
+  if (!list.length) return '<div class="empty">這個範圍內還沒有作答紀錄。</div>';
+  return `<table><thead><tr><th>時間</th><th>姓名</th><th>班級</th><th>模式</th><th class="n">分數</th><th class="n">答對 / 題數</th><th class="n">用時</th><th>題組</th><th></th></tr></thead><tbody>
+    ${list.slice().reverse().map((r) => `<tr><td>${esc(r.time)}</td><td>${esc(r.name)}</td><td>${esc(r.className)}</td><td>${pill(r.mode)}</td><td class="n">${esc(r.score)}</td><td class="n">${r.total !== '' ? esc(r.correct) + ' / ' + esc(r.total) : '－'}</td><td class="n">${mmss(r.seconds)}</td><td>${esc(r.setId)}</td><td><button class="linkbtn" data-id="${esc(r.id)}">詳細</button></td></tr>`).join('')}</tbody></table>`;
+}
+
+async function showDetail(id) {
+  let r;
+  try { r = (await api('score.detail', { id })).record; } catch (err) { toast(err.message); return; }
+  const d = r.detail;
+  let body = '<p class="note">這筆紀錄沒有詳細資料。</p>';
+  if (d && typeof d === 'object') {
+    const items = Array.isArray(d.items) ? d.items : null;
+    const kv = Object.keys(d).filter((k) => k !== 'items').map((k) => `<tr><th>${esc(LABEL[k] || k)}</th><td>${esc(typeof d[k] === 'object' ? JSON.stringify(d[k]) : d[k])}</td></tr>`).join('');
+    body = (kv ? `<table>${kv}</table>` : '') + (items ? `<h3 style="margin:16px 0 6px;font-size:15px">逐項作答</h3><div class="scroll"><table><thead><tr><th>床位</th><th>位置</th><th>藥袋標示</th><th>學員判斷</th><th>正確答案</th></tr></thead><tbody>
+      ${items.map((x) => `<tr${x.answer !== x.key ? ' style="background:#fbeee9"' : ''}><td>${esc(x.bed)}</td><td>${esc(LOC[x.loc] || x.loc)}</td><td>${esc(x.drug)}</td><td>${esc(x.answer ? (ERR[x.answer] || x.answer) : '未判斷')}</td><td>${esc(ERR[x.key] || x.key)}</td></tr>`).join('')}</tbody></table></div>` : '');
+  } else if (d) body = `<pre style="white-space:pre-wrap">${esc(d)}</pre>`;
+  dialog(`<h2>${esc(r.name)}｜${esc(r.time)}</h2><p class="note">${esc(r.className)}｜${esc(r.mode)}｜分數 ${esc(r.score)}｜用時 ${mmss(r.seconds)}｜題組 ${esc(r.setId)}</p>${body}
+    <div class="row2"><span></span><button class="btn" onclick="closeDialog()">關閉</button></div>`);
+}
+const LABEL = { cart: '藥車', errorsFound: '抓到的錯誤', errorsTotal: '錯誤總數', falseAlarms: '誤判正確為錯誤', handoverTime: '交車時間', ticket: '交車單號' };
+
+function downloadCsv(rows) {
+  if (!rows.length) { toast('沒有資料可以下載'); return; }
+  const keys = Object.keys(rows[0]);
+  const csv = '﻿' + [keys.join(',')].concat(rows.map((r) => keys.map((k) => '"' + String(r[k] == null ? '' : r[k]).replace(/"/g, '""') + '"').join(','))).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = `成績_${state.game}_${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ===== 管理者：成績權限 ===== */
+function renderPerms() {
+  const A = state.admin, games = A.games, classes = A.classes;
+  const permOf = (acc) => A.perms.find((p) => p.account === acc) || { account: acc, games: [], classes: [ALL], note: '' };
+  dialog(`<h2>設定成績權限</h2><p class="note">勾選每位老師可以查看的遊戲與班級。管理者不需要設定，預設看得到全部。沒有勾任何遊戲的人進不了成績後台。</p>
+    <div class="perm" id="perm">${A.staffCandidates.filter((u) => u.roles.indexOf('管理者') < 0).map((u) => { const p = permOf(u.account);
+      return `<div class="card" data-acc="${esc(u.account)}" style="padding:12px 14px"><div class="who2">${esc(u.name)}　<span class="note">${esc(u.account)}｜${esc(u.roles.join('、'))}</span></div>
+      <div class="note" style="margin-top:6px">可看遊戲</div><div class="chips">${games.map((g) => `<label><input type="checkbox" data-k="g" value="${esc(g.id)}"${p.games.indexOf(g.id) >= 0 || p.games.indexOf(ALL) >= 0 ? ' checked' : ''}>${esc(g.name)}</label>`).join('')}</div>
+      <div class="note" style="margin-top:6px">可看班級</div><div class="chips"><label><input type="checkbox" data-k="c" value="${ALL}"${p.classes.indexOf(ALL) >= 0 ? ' checked' : ''}>全部班級</label>${classes.map((c) => `<label><input type="checkbox" data-k="c" value="${esc(c)}"${p.classes.indexOf(c) >= 0 ? ' checked' : ''}>${esc(c)}</label>`).join('')}</div></div>`; }).join('') || '<div class="empty">目前沒有老師或藥師帳號。請先在入口網站的管理後台建立帳號。</div>'}</div>
+    <div class="row2"><button class="btn ghost" onclick="closeDialog()">取消</button><button class="btn" id="psave">儲存權限</button></div>`);
+  $('#psave').onclick = async () => {
+    const perms = [...document.querySelectorAll('#perm [data-acc]')].map((el) => ({
+      account: el.dataset.acc,
+      games: [...el.querySelectorAll('[data-k=g]:checked')].map((x) => x.value),
+      classes: [...el.querySelectorAll('[data-k=c]:checked')].map((x) => x.value)
+    })).filter((p) => p.games.length);
+    try { state.admin = await api('score.savePerms', { perms }); closeDialog(); toast('成績權限已儲存'); } catch (err) { toast(err.message); }
+  };
+}
+
+function footer() {
+  return `<footer class="site-footer"><p>成績資料僅供教學評量使用，請勿外流學員個人資料。</p><p>成績後台｜中國醫藥大學附設醫院藥劑部</p><p>編製：賴苓芠、賴奕妃｜v1.0｜<time datetime="2026-12">2026.12</time> 更新</p></footer>`;
+}
+
+/* ===== 啟動 ===== */
+(async function boot() {
+  if (DEMO) {
+    $('#demoBar').classList.remove('hidden');
+    await new Promise((resolve) => { const s = document.createElement('script'); s.src = 'demo-backend.js'; s.onload = resolve; s.onerror = resolve; document.head.appendChild(s); });
+    if (!window.DemoGAS) { $('#app').innerHTML = '<div class="card empty">展示模式需要和 scores.html 放在同一個資料夾的 demo-backend.js。正式使用請在 API_URL 填入 Apps Script 網址。</div>'; return; }
+  }
+  const saved = store('token');
+  if (saved) {
+    state.token = saved;
+    try { const r = await api('me'); state.user = r.user; if (r.user.forceChange) return changePw(true); return start(); } catch (e) { state.token = null; store('token', null); }
+  }
+  renderLogin();
+})();
+</script>
+</body>
+</html>
