@@ -576,7 +576,7 @@ function home(){S.mode='home';clearInterval(S.timer);S.t0=0;$('#timer').hidden=t
   <button class="btn" data-go="tour">導覽與練習</button><button class="btn ghost" data-go="test">正式測驗（${CONFIG.beds} 床，約 10 到 20 分鐘）</button>`
   :ONLINE?`<form id="plogin"><div class="field"><label for="pacc">帳號（員工代號或學號）</label><input id="pacc" autocomplete="username" required></div>
   <div class="field"><label for="ppw">密碼</label><input id="ppw" type="password" autocomplete="current-password" required></div><button class="btn" type="submit" id="pgo">登入</button></form>
-  <p class="note">使用藥劑部教學入口網站的帳號登入，第一次請用管理者給你的預設密碼。忘記密碼請洽管理者重設。</p>`
+  <p class="note">使用藥劑部教學入口網站的帳號登入，第一次登入的密碼和帳號相同。忘記密碼請洽管理者重設。</p>`
   :`<form id="login"><div class="field"><label for="uid">員工代號或學號</label><input id="uid" autocomplete="off" required placeholder="例如 P0001 或 S0001"></div><button class="btn" type="submit">登入</button></form><p class="note">登入後會自動帶出姓名與身分。名單中沒有的編號，第一次登入時請填寫一次基本資料。</p>`}
   <p class="note">導覽會帶你認識藥車各部位，練習時每判斷一袋就會看到解析。正式測驗不會提示答案，交車後才顯示成績。</p>
   <div id="mine"></div>
